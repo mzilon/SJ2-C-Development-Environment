@@ -105,6 +105,12 @@ SECTIONS
     } > flash_512k
     __exidx_end = .;
 
+    .symbol_table : ALIGN(4)
+    {
+        *(.symbol_table.*)
+        . = ALIGN(4) ;
+    } > flash_512k
+
     _etext = .;
 
     /* DATA section */

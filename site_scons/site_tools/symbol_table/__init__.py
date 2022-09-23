@@ -2,9 +2,12 @@ from SCons.Script import *
 
 import os
 
+import osops
+
 
 SELF_DIR = Dir(os.path.dirname(__file__))
 GENERATE_SYMBOL_TABLE_PY = SELF_DIR.File("generate_symbol_table.py")
+GENERATE_C_SYMBOL_TABLE_PY = SELF_DIR.File("generate_c_symbol_table.py")
 
 
 """
@@ -14,6 +17,7 @@ SCons tools functions
 
 def generate(env):
     env.AddMethod(symbol_table_generator_method, "SymbolTableGenerator")
+    env.AddMethod(symbol_table_c_generator_method, "SymbolTableCodeGenerator")
 
 
 def exists(env):
@@ -30,7 +34,7 @@ def symbol_table_generator_method(env, source, target):
     output_filenodes.append(target.File("{}_symbol_table.{}".format(basename, "log")))
 
     command = [
-        "python",
+        osops.get_python_exe(),
         GENERATE_SYMBOL_TABLE_PY.abspath,
         "$SOURCE",
         "--output $TARGETS",
@@ -39,5 +43,27 @@ def symbol_table_generator_method(env, source, target):
     command = " ".join(command)
 
     result = env.Command(action=command, source=elf_filenode.abspath, target=output_filenodes)
+
+    return result
+
+def symbol_table_c_generator_method(env, source, target):
+    target = Dir(target)
+    json_filenode = File(source[0])
+
+    env.Append(CPPPATH=[target.abspath])
+
+    basename, _ = os.path.splitext(json_filenode.name)
+    output_filenode = target.File("{}.{}".format(basename, "c"))
+
+    command = [
+        osops.get_python_exe(),
+        GENERATE_C_SYMBOL_TABLE_PY.abspath,
+        "$SOURCE",
+        "--output=$TARGET",
+    ]
+
+    command = " ".join(command)
+
+    result = env.Command(action=command, source=json_filenode.abspath, target=output_filenode)
 
     return result

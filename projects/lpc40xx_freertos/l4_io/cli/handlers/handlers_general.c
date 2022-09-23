@@ -3,6 +3,7 @@
 #include "FreeRTOS.h"
 #include "task.h"
 
+#include "symbol_table.h"
 #include "uart_printf.h"
 
 static void cli__task_list_print(sl_string_s user_input_minus_command_name, app_cli__print_string_function cli_output);
@@ -84,4 +85,27 @@ static void cli__task_list_print(sl_string_s output_string, app_cli__print_strin
   cli_output(unused_cli_param, "Unable to provide you the task information along with their CPU and stack usage.\n");
   cli_output(unused_cli_param, "configUSE_TRACE_FACILITY macro at FreeRTOSConfig.h must be non-zero\n");
 #endif
+}
+
+app_cli_status_e cli__symbol_lookup(app_cli__argument_t argument, sl_string_s user_input_minus_command_name,
+                                    app_cli__print_string_function cli_output) {
+  (void)argument;
+  char str_buffer[128U];
+
+  symbol_table__symbol_s symbol = {0};
+
+  if (symbol_table__is_empty()) {
+    cli_output(NULL, "Symbol table is disabled\n");
+  } else if (symbol_table__find(&symbol, sl_string__c_str(user_input_minus_command_name))) {
+    if (symbol_table__get_data_repr(&symbol, str_buffer, sizeof(str_buffer))) {
+      cli_output(NULL, str_buffer);
+      cli_output(NULL, "\n");
+    } else {
+      cli_output(NULL, "Cannot display value\n");
+    }
+  } else {
+    cli_output(NULL, "Not found\n");
+  }
+
+  return APP_CLI_STATUS__SUCCESS;
 }
