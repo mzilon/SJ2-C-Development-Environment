@@ -126,6 +126,8 @@ env_arm["BUILDERS"]["PrintToolchainDescription"] = Builder(generator=toolchain_d
 
 if osops.is_windows():
     osops.prepend_env_var(env_arm, Dir("#/toolchains/windows/gcc-arm-none-eabi-8-2019-q3-update/bin"))
+elif osops.is_docker():
+    pass
 elif osops.is_linux():
     osops.prepend_env_var(env_arm, Dir("#/toolchains/linux/gcc-arm-none-eabi-8-2019-q3-update/bin"))
 elif osops.is_macos():
