@@ -22,7 +22,7 @@ class EnvironmentBuilder(object):
     # Public methods
     #
 
-    def build(self, base_filename, output_dirnode, sources):
+    def build(self, base_filename, output_dirnode, sources, build_only):
         self._environment.VariantDir(variant_dir=output_dirnode, src_dir=Dir("."), duplicate=0)
 
         target_elf_filenode = output_dirnode.File("{}.elf".format(base_filename))
@@ -37,6 +37,9 @@ class EnvironmentBuilder(object):
         self._configure_linker_script(sources.linker_filenodes)
 
         object_filenodes = self._build_objects(filenodes=sources.compileable_filenodes, output_dirnode=output_dirnode.Dir("objects"))
+        if build_only:
+            return
+        
         elf_filenode = self._environment.Program(target=target_elf_filenode, source=object_filenodes)
         hex_filenode = self._environment.Objcopy(target=target_hex_filenode, source=elf_filenode)
         bin_filenode = self._environment.Objcopy(target=target_bin_filenode, source=elf_filenode)

@@ -15,3 +15,5 @@ def cli_init():
     AddOption("--test-output", action="store_true", default=False)
     AddOption("--timeout", type=int, default=5, help="Unit test timeout in seconds")
     AddOption("--verbose", action="store_true", default=False)
+    AddOption("--only-unit-test", action="store_true", default=False)
+    AddOption("--only-build", action="store_true", default=False)
