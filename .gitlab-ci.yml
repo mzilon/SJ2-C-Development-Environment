@@ -15,7 +15,7 @@ docker_build:
     # Build multi-arch image using buildx
     - docker run --rm --privileged multiarch/qemu-user-static --reset -p yes
     - docker buildx create --use
-    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin
     - docker buildx build --push --platform linux/arm/v7,linux/arm64/v8,linux/amd64 -t $IMAGE_TAG ./
   only:
       changes:
