@@ -20,6 +20,7 @@ docker_build:
   only:
       changes:
         - "./docker/docker-build/docker-toolchain-build/Dockerfile"
+        - ".gitlab-ci.yml"
 
 # .docker_test:
 #   stage: validate
