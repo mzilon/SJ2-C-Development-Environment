@@ -13,6 +13,7 @@ from windows import NtStatusException
 
 Signal = namedtuple("Signal", ["name", "code"])
 
+OUTPUT_FILE_PATH = "unit_test_result.xml"
 
 class ProcessWatchdog(Thread):
     def __init__(self, process, timeout, **kwargs):
@@ -81,6 +82,10 @@ def main():
             print_execution_footer(exe_filepath, error, timeout_expired)
 
         unit_test_summary.add_result(basename, not error)
+
+    junit_xml = unit_test_summary.prettytable_to_junit()
+    with open(OUTPUT_FILE_PATH, "w") as file:
+        file.write(junit_xml)   
 
     if len(unit_test_summary) > 0:
         print(unit_test_summary)
