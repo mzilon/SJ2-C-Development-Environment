@@ -30,6 +30,7 @@ docker_test:
     - docker exec -w /test docker-test scons
     - docker container stop docker-test
     - docker container rm docker-test
+    - ls -la $CI_PROJECT_DIR
   artifacts:
     when: always
     paths:
