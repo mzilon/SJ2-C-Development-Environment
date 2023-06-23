@@ -26,12 +26,10 @@ docker_test:
     - docker:dind
   script:
     - docker run --rm --privileged multiarch/qemu-user-static --reset -p yes
-    - echo pwd
     - docker run --name docker-test --volume `pwd`:/test --detach -t $CI_REGISTRY_IMAGE:latest
     - docker exec -w /test docker-test scons
     - docker container stop docker-test
     - docker container rm docker-test
-    - ls -la $CI_PROJECT_DIR
   artifacts:
     when: always
     paths:
