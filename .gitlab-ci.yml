@@ -1,9 +1,7 @@
 stages:
   - build
   - validate
-  - deploy
 
-# Script: Build docker image
 docker_build:
   stage: build
   image: registry.gitlab.com/ci-cd-examples/docker-buildx
@@ -12,7 +10,6 @@ docker_build:
   services:
     - docker:dind
   script:
-    # Build multi-arch image using buildx
     - docker run --rm --privileged multiarch/qemu-user-static --reset -p yes
     - docker buildx create --use
     - echo $CI_REGISTRY_PASSWORD | docker login -u $CI_REGISTRY_USER --password-stdin
@@ -22,26 +19,22 @@ docker_build:
         - "./docker/docker-build/docker-toolchain-build/Dockerfile"
         - ".gitlab-ci.yml"
 
-# .docker_test:
-#   stage: validate
-#   image: docker
-#   variables:
-#     IMAGE_TAG: $CI_REGISTRY_IMAGE:latest
-#   services:
-#     - docker:dind
-#   script:
-#     - docker run --rm --privileged multiarch/qemu-user-static --reset -p yes
-#     - docker run --name docker-test --volume `pwd`:/test --detach -t $CI_REGISTRY_IMAGE:latest
-#     - docker exec -w /test docker-test python3 -m pytest -s --junitxml=testLog.xml
-#     - docker container stop docker-test
-#     - docker container rm docker-test
-#   artifacts:
-#     when: always
-#     paths:
-#       - testLog.xml
-#     reports:
-#       junit: 
-#         - testLog.xml
-#   except:
-#       changes:
-#         - "README.md"
+docker_test:
+  stage: validate
+  image: $CI_REGISTRY_IMAGE:latest
+  services:
+    - docker:dind
+  script:
+    - docker run --rm --privileged multiarch/qemu-user-static --reset -p yes
+    - docker run --rm -v `pwd`:/usr/project docker-sj2
+  artifacts:
+    when: always
+    paths:
+      - unit_test_result.xml
+    reports:
+      junit: 
+        - unit_test_result.xml
+  except:
+      changes:
+        - "README.md"
+        - "./docker/docker-build/docker-toolchain-build/Dockerfile"
