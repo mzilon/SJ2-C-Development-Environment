@@ -16,7 +16,7 @@ docker_build:
     - docker buildx build --push --platform linux/arm/v7,linux/arm64/v8,linux/amd64 -t kylekwong/docker-sj2:latest ./docker/docker-build/docker-toolchain-build
   only:
       changes:
-        - "./docker/docker-build/docker-toolchain-build/Dockerfile"
+        - "./docker/docker-build/docker-toolchain-build/**/*"
         - ".gitlab-ci.yml"
 
 docker_test:
