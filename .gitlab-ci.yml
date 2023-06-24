@@ -42,11 +42,12 @@ unit_test:
       changes:
         - "README.md"
         - "./docker/docker-build/docker-toolchain-build/Dockerfile"
+        
 
 link_binary:
   stage: deploy
   image: docker:24
-  need: unit_test
+  need: ["unit_test"]
   services:
     - docker:dind
   script:
