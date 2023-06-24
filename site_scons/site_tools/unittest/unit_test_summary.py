@@ -30,7 +30,7 @@ class UnitTestSummary(object):
     """
     Public methods
     """
-    def add_result(self, unit_test_name, success, file=None):
+    def add_result(self, unit_test_name, success):
         """
         :param unit_test_name: Name of a unit test to display (str)
         :param success: True if the unit test execution is successful (bool)
