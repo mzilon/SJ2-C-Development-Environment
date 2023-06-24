@@ -47,7 +47,7 @@ unit_test:
 link_binary:
   stage: deploy
   image: docker:24
-  need: ["unit_test"]
+  needs: ["unit_test"]
   services:
     - docker:dind
   script:
