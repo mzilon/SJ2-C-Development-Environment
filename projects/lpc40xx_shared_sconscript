@@ -14,7 +14,6 @@ test_output = GetOption("test_output")
 timeout = GetOption("timeout")
 verbose = GetOption("verbose")
 only_unit_test = GetOption("only_unit_test")
-only_build = GetOption("only_build")
 
 """
 Imports
@@ -45,11 +44,8 @@ artifacts = environment_builder.build(
     base_filename=PROJECT_DIR.name,
     output_dirnode=VARIANT_DIR,
     sources=sources,
-    build_only=only_build
+    unit_test_only=only_unit_test
 )
-
-# if only_unit_test:
-#     artifacts = None
 
 """
 Automatically format all files
@@ -83,17 +79,16 @@ for node in Glob("{}/*.dbc".format(DBC_DIRS.abspath)):
 Unit test
 """
 
-if not only_build:
-    if not no_unit_test:
-        env_x86 = env.register_environment("env_x86")
-        env_x86.Append(CPPPATH=env_arm["CPPPATH"])
-        unit_test_results = env_x86.Test(
-            source=sources.unit_test_filenodes,
-            target=UNIT_TEST_BUILD_DIR,
-            sources=sources,
-            summary_only=not test_output,
-            timeout=timeout,
-            verbose=verbose,
-        )
-        if not only_unit_test: 
-            Requires(artifacts.object_filenodes, unit_test_results)
+if not no_unit_test:
+    env_x86 = env.register_environment("env_x86")
+    env_x86.Append(CPPPATH=env_arm["CPPPATH"])
+    unit_test_results = env_x86.Test(
+        source=sources.unit_test_filenodes,
+        target=UNIT_TEST_BUILD_DIR,
+        sources=sources,
+        summary_only=not test_output,
+        timeout=timeout,
+        verbose=verbose,
+    )
+    if not only_unit_test: 
+        Requires(artifacts.object_filenodes, unit_test_results)
