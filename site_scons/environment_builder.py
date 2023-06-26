@@ -39,7 +39,6 @@ class EnvironmentBuilder(object):
         if unit_test_only:
             return
         object_filenodes = self._build_objects(filenodes=sources.compileable_filenodes, output_dirnode=output_dirnode.Dir("objects"))
-        
         elf_filenode = self._environment.Program(target=target_elf_filenode, source=object_filenodes)
         hex_filenode = self._environment.Objcopy(target=target_hex_filenode, source=elf_filenode)
         bin_filenode = self._environment.Objcopy(target=target_bin_filenode, source=elf_filenode)

@@ -2,7 +2,7 @@ stages:
   - build
   - validate
   - deploy
-
+  
 docker_build:
   stage: build
   image: registry.gitlab.com/ci-cd-examples/docker-buildx
@@ -43,7 +43,6 @@ unit_test:
         - "README.md"
         - "./docker/docker-build/docker-toolchain-build/Dockerfile"
         
-
 link_binary:
   stage: deploy
   image: docker:24
