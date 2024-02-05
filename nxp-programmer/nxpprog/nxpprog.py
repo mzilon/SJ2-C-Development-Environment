@@ -1,5 +1,3 @@
-# -*- coding: utf-8 -*-
-
 #!/usr/bin/python3
 #
 # Copyright (c) 2009 Brian Murphy <brian@murphy.dk>
@@ -25,18 +23,17 @@
 # A simple programmer which works with the ISP protocol on NXP LPC arm
 # processors.
 
-import argparse
 import binascii
-import os
 import sys
 import struct
-import getopt
 import logging
 import signal
 import socket
 import time
 
-import ihex
+import click
+
+from rich.progress import Progress, SpinnerColumn, TimeElapsedColumn, MofNCompleteColumn
 
 import serial
 import serial.serialutil
@@ -63,200 +60,58 @@ INVALID_BAUD_RATE = 17
 INVALID_STOP_BIT = 18
 CODE_READ_PROTECTION_ENABLED = 19
 
-COM_PORT_DELAY = 0.1/2
-COM_PORT_TIMEOUT = 0.250
-
-parser = argparse.ArgumentParser()
-
-
-parser.add_argument(
-    '--binary',
-    required=True,
-    help='path to the firmware.bin file you want to program the board with.')
-
-parser.add_argument(
-    '--device',
-    required=True,
-    type=str,
-    default="",
-    help='Path to serial device file. In linux the name should be '
-    'something similar to "/dev/ttyUSB0", WSL "/dev/ttyS0", and '
-    'Max OSX "/dev/tty-usbserial-AJ20A5".')
-
-parser.add_argument(
-    '--udp',
-    help='program processor using Ethernet.',
-    action='store_true')
-
-parser.add_argument(
-    '--cpu',
-    type=str,
-    default="",
-    help='set the cpu type.')
-
-parser.add_argument(
-    '--osfreq',
-    type=int,
-    default=0,
-    help='set the oscillator frequency.')
-
-parser.add_argument(
-    '--baud',
-    type=int,
-    nargs='?',
-    default=0,
-    help='set the baud rate.')
-
-parser.add_argument(
-    '--xonxoff',
-    help='enable xonxoff flow control.',
-    action='store_true')
-
-parser.add_argument(
-    '--control',
-    help='use RTS and DTR to control reset and int0.',
-    action='store_true')
-
-parser.add_argument(
-    '--start',
-    help='start the device at a set address.',
-    action='store_true')
-
-parser.add_argument(
-    '-v',
-    '--verbose',
-    help='Enable version debug message output.',
-    action='store_true')
-
-parser.add_argument(
-    '--read',
-    type=str,
-    default="",
-    help='read from a file.')
-
-parser.add_argument(
-    '--len',
-    type=int,
-    default=0,
-    help='number of bytes to be read.')
-
-parser.add_argument(
-    '--serialnumber',
-    help='get the device serial number.',
-    action='store_true')
-
-parser.add_argument(
-    '--list',
-    help='list supported processors.',
-    action='store_true')
-
-parser.add_argument(
-    '--addr',
-    type=str,
-    default='',
-    help='set the base address for the image.')
-
-parser.add_argument(
-    '--verify',
-    help='read the device after programming.',
-    action='store_true')
-
-parser.add_argument(
-    '--verifyonly',
-    help='don\'t program, just verify.',
-    action='store_true')
-
-parser.add_argument(
-    '--eraseonly',
-    help='don\'t program, just erase. Implies --eraseall.',
-    action='store_true')
-
-parser.add_argument(
-    '--eraseall',
-    help='erase all flash not just the area written to.',
-    action='store_true')
-
-parser.add_argument(
-    '--blankcheck',
-    help='don\'t program, just check that the flash is blank.',
-    action='store_true')
-
-parser.add_argument(
-    '--filetype',
-    type=str,
-    default='bin',
-    help='set filetype to intel hex format or raw binary.')
-
-parser.add_argument(
-    '--bank',
-    type=int,
-    default=0,
-    help='set filetype to intel hex format or raw binary.')
-
-parser.add_argument(
-    '--port',
-    type=int,
-    default=41825,
-    help='UDP port number to use (default 41825).')
-
-parser.add_argument(
-    '--mac',
-    type=str,
-    default='',
-    help='MAC address to associate IP address with.')
-
 # flash sector sizes for lpc23xx/lpc24xx/lpc214x processors
 flash_sector_lpc23xx = (
-                        4, 4, 4, 4, 4, 4, 4, 4,
-                        32, 32, 32, 32, 32, 32, 32,
-                        32, 32, 32, 32, 32, 32, 32,
-                        4, 4, 4, 4, 4, 4
-                       )
+    4, 4, 4, 4, 4, 4, 4, 4,
+    32, 32, 32, 32, 32, 32, 32,
+    32, 32, 32, 32, 32, 32, 32,
+    4, 4, 4, 4, 4, 4
+)
 
 # flash sector sizes for 64k lpc21xx processors (without bootsector)
 flash_sector_lpc21xx_64 = (
-                            8, 8, 8, 8, 8, 8, 8, 8
-                           )
+    8, 8, 8, 8, 8, 8, 8, 8
+)
 
 # flash sector sizes for 128k lpc21xx processors (without bootsector)
 flash_sector_lpc21xx_128 = (
-                            8, 8, 8, 8, 8, 8, 8, 8,
-                            8, 8, 8, 8, 8, 8, 8
-                           )
+    8, 8, 8, 8, 8, 8, 8, 8,
+    8, 8, 8, 8, 8, 8, 8
+)
 
 # flash sector sizes for 256k lpc21xx processors (without bootsector)
 flash_sector_lpc21xx_256 = (
-                            8, 8, 8, 8, 8, 8, 8, 8,
-                            64, 64,
-                            8, 8, 8, 8, 8, 8, 8,
-                           )
+    8, 8, 8, 8, 8, 8, 8, 8,
+    64, 64,
+    8, 8, 8, 8, 8, 8, 8,
+)
 
 # flash sector sizes for lpc17xx processors
 flash_sector_lpc17xx = (
-                        4, 4, 4, 4, 4, 4, 4, 4,
-                        4, 4, 4, 4, 4, 4, 4, 4,
-                        32, 32, 32, 32, 32, 32, 32,
-                        32, 32, 32, 32, 32, 32, 32,
-                       )
+    4, 4, 4, 4, 4, 4, 4, 4,
+    4, 4, 4, 4, 4, 4, 4, 4,
+    32, 32, 32, 32, 32, 32, 32,
+    32, 32, 32, 32, 32, 32, 32,
+)
 
 # flash sector sizes for lpc40xx processors
 flash_sector_lpc40xx = (
-                        4, 4, 4, 4, 4, 4, 4, 4,
-                        4, 4, 4, 4, 4, 4, 4, 4,
-                        32, 32, 32, 32, 32, 32, 32,
-                        32, 32, 32, 32, 32, 32, 32,
-                       )
+    4, 4, 4, 4, 4, 4, 4, 4,
+    4, 4, 4, 4, 4, 4, 4, 4,
+    32, 32, 32, 32, 32, 32, 32,
+    32, 32, 32, 32, 32, 32, 32,
+)
 
 # flash sector sizes for lpc11xx processors
 flash_sector_lpc11xx = (
-        4, 4, 4, 4, 4, 4, 4, 4,
-        )
+    4, 4, 4, 4, 4, 4, 4, 4,
+)
 
 # flash sector sizes for lpc18xx processors
 flash_sector_lpc18xx = (
-                        8, 8, 8, 8, 8, 8, 8, 8,
-                        64, 64, 64, 64, 64, 64, 64,
-                       )
+    8, 8, 8, 8, 8, 8, 8, 8,
+    64, 64, 64, 64, 64, 64, 64,
+)
 
 
 flash_prog_buffer_base_default = 0x40001000
@@ -264,285 +119,286 @@ flash_prog_buffer_size_default = 4096
 
 # cpu parameter table
 cpu_parms = {
-        # 128k flash
-        "lpc2364" : {
-            "flash_sector" : flash_sector_lpc23xx,
-            "flash_sector_count": 11,
-            "devid": 369162498
-        },
-        # 256k flash
-        "lpc2365" : {
-            "flash_sector" : flash_sector_lpc23xx,
-            "flash_sector_count": 15,
-            "devid": 369158179
-        },
-        "lpc2366" : {
-            "flash_sector" : flash_sector_lpc23xx,
-            "flash_sector_count": 15,
-            "devid": 369162531
-        },
-        # 512k flash
-        "lpc2367" : {
-            "flash_sector" : flash_sector_lpc23xx,
-            "devid": 369158181
-        },
-        "lpc2368" : {
-            "flash_sector" : flash_sector_lpc23xx,
-            "devid": 369162533
-        },
-        "lpc2377" : {
-            "flash_sector" : flash_sector_lpc23xx,
-            "devid": 385935397
-        },
-        "lpc2378" : {
-            "flash_sector" : flash_sector_lpc23xx,
-            "devid": 385940773
-        },
-        "lpc2387" : {
-            "flash_sector" : flash_sector_lpc23xx,
-            "devid": 402716981
+    # 128k flash
+    "lpc2364": {
+        "flash_sector": flash_sector_lpc23xx,
+        "flash_sector_count": 11,
+        "devid": 369162498
+    },
+    # 256k flash
+    "lpc2365": {
+        "flash_sector": flash_sector_lpc23xx,
+        "flash_sector_count": 15,
+        "devid": 369158179
+    },
+    "lpc2366": {
+        "flash_sector": flash_sector_lpc23xx,
+        "flash_sector_count": 15,
+        "devid": 369162531
+    },
+    # 512k flash
+    "lpc2367": {
+        "flash_sector": flash_sector_lpc23xx,
+        "devid": 369158181
+    },
+    "lpc2368": {
+        "flash_sector": flash_sector_lpc23xx,
+        "devid": 369162533
+    },
+    "lpc2377": {
+        "flash_sector": flash_sector_lpc23xx,
+        "devid": 385935397
+    },
+    "lpc2378": {
+        "flash_sector": flash_sector_lpc23xx,
+        "devid": 385940773
+    },
+    "lpc2387": {
+        "flash_sector": flash_sector_lpc23xx,
+        "devid": 402716981
 
-        },
-        "lpc2388" : {
-            "flash_sector" : flash_sector_lpc23xx,
-            "devid": 402718517
-        },
-        # lpc21xx
-        # some incomplete info here need at least sector count
-        "lpc2141": {
-            "devid": 196353,
-            "flash_sector": flash_sector_lpc23xx,
-            "flash_sector_count": 8,
-        },
-        "lpc2142": {
-            "flash_sector": flash_sector_lpc23xx,
-            "flash_sector_count": 9,
-            "devid": 196369,
-        },
-        "lpc2144": {
-            "flash_sector": flash_sector_lpc23xx,
-            "flash_sector_count": 11,
-            "devid": 196370,
-        },
-        "lpc2146": {
-            "flash_sector": flash_sector_lpc23xx,
-            "flash_sector_count": 15,
-            "devid": 196387,
-        },
-        "lpc2148": {
-            "flash_sector": flash_sector_lpc23xx,
-            "flash_sector_count": 27,
-            "devid": 196389,
-        },
-        "lpc2109" : {
-            "flash_sector": flash_sector_lpc21xx_64,
-            "devid": 33685249
-        },
-        "lpc2119" : {
-            "flash_sector": flash_sector_lpc21xx_128,
-            "devid": 33685266
-        },
-        "lpc2129" : {
-            "flash_sector": flash_sector_lpc21xx_256,
-            "devid": 33685267
-        },
-        "lpc2114" : {
-            "flash_sector" : flash_sector_lpc21xx_128,
-            "devid": 16908050
-        },
-        "lpc2124" : {
-            "flash_sector" : flash_sector_lpc21xx_256,
-            "devid": 16908051
-        },
-        "lpc2194" : {
-            "flash_sector" : flash_sector_lpc21xx_256,
-            "devid": 50462483
-        },
-        "lpc2292" : {
-            "flash_sector" : flash_sector_lpc21xx_256,
-            "devid": 67239699
-        },
-        "lpc2294" : {
-            "flash_sector" : flash_sector_lpc21xx_256,
-            "devid": 84016915
-        },
-        # lpc22xx
-        "lpc2212" : {
-            "flash_sector" : flash_sector_lpc21xx_128
-        },
-        "lpc2214" : {
-            "flash_sector" : flash_sector_lpc21xx_256
-        },
-        # lpc24xx
-        "lpc2458" : {
-            "flash_sector" : flash_sector_lpc23xx,
-            "devid": 352386869,
-        },
-        "lpc2468" : {
-            "flash_sector" : flash_sector_lpc23xx,
-            "devid": 369164085,
-        },
-        "lpc2478" : {
-            "flash_sector" : flash_sector_lpc23xx,
-            "devid": 386006837,
-        },
-        # lpc17xx
-        "lpc1769" : {
-            "flash_sector" : flash_sector_lpc17xx,
-            "flash_prog_buffer_base" : 0x10000200,
-            "csum_vec": 7,
-            "devid": 0x26113f37,
-            "cpu_type": "thumb",
-        },
-        "lpc1768" : {
-            "flash_sector" : flash_sector_lpc17xx,
-            "flash_prog_buffer_base" : 0x10001000,
-            "csum_vec": 7,
-            "devid": 0x26013f37,
-            "cpu_type": "thumb",
-        },
-        "lpc1767" : {
-            "flash_sector" : flash_sector_lpc17xx,
-            "flash_prog_buffer_base" : 0x10001000,
-            "csum_vec": 7,
-            "devid": 0x26012837,
-            "cpu_type": "thumb",
-        },
-        "lpc1766" : {
-            "flash_sector" : flash_sector_lpc17xx,
-            "flash_prog_buffer_base" : 0x10001000,
-            "csum_vec": 7,
-            "devid": 0x26013f33,
-            "cpu_type": "thumb",
-        },
-        "lpc1765" : {
-            "flash_sector" : flash_sector_lpc17xx,
-            "flash_prog_buffer_base" : 0x10001000,
-            "csum_vec": 7,
-            "devid": 0x26013733,
-            "cpu_type": "thumb",
-        },
-        "lpc1764" : {
-            "flash_sector" : flash_sector_lpc17xx,
-            "flash_prog_buffer_base" : 0x10001000,
-            "csum_vec": 7,
-            "devid": 0x26011922,
-            "cpu_type": "thumb",
-        },
-        "lpc1763" : {
-            "flash_sector" : flash_sector_lpc17xx,
-            "flash_prog_buffer_base" : 0x10001000,
-            "csum_vec": 7,
-            "devid": 0x26012033,
-            "cpu_type": "thumb",
-        },
-        "lpc1759" : {
-            "flash_sector" : flash_sector_lpc17xx,
-            "flash_prog_buffer_base" : 0x10001000,
-            "csum_vec": 7,
-            "devid": 0x25113737,
-            "cpu_type": "thumb",
-        },
-        "lpc1758" : {
-            "flash_sector" : flash_sector_lpc17xx,
-            "flash_prog_buffer_base" : 0x10001000,
-            "csum_vec": 7,
-            "devid": 0x25013f37,
-            "cpu_type": "thumb",
-        },
-        "lpc1756" : {
-            "flash_sector" : flash_sector_lpc17xx,
-            "flash_prog_buffer_base" : 0x10001000,
-            "csum_vec": 7,
-            "devid": 0x25011723,
-            "cpu_type": "thumb",
-        },
-        "lpc1754" : {
-            "flash_sector" : flash_sector_lpc17xx,
-            "flash_prog_buffer_base" : 0x10001000,
-            "csum_vec": 7,
-            "devid": 0x25011722,
-            "cpu_type": "thumb",
-        },
-        "lpc1752" : {
-            "flash_sector" : flash_sector_lpc17xx,
-            "flash_prog_buffer_base" : 0x10001000,
-            "csum_vec": 7,
-            "devid": 0x25001121,
-            "cpu_type": "thumb",
-        },
-        "lpc1751" : {
-            "flash_sector" : flash_sector_lpc17xx,
-            "flash_prog_buffer_base" : 0x10001000,
-            "csum_vec": 7,
-            "devid": 0x25001110,
-            "cpu_type": "thumb",
-        },
-        "lpc4078" : {
-            "flash_sector" : flash_sector_lpc40xx,
-            "flash_prog_buffer_base" : 0x10001000,
-            "csum_vec": 7,
-            "devid": 0x47193F47,
-            "cpu_type": "thumb",
-        },
-        "lpc1114" : {
-            "flash_sector" : flash_sector_lpc11xx,
-            "flash_prog_buffer_base" : 0x10000400,
-            "devid": 0x0444102B,
-            "flash_prog_buffer_size" : 1024
-        },
-        # lpc18xx
-        "lpc1817" : {
-            "flash_sector" : flash_sector_lpc18xx,
-            "flash_bank_addr": (0x1a000000, 0x1b000000),
-            "flash_prog_buffer_base" : 0x10081000,
-            "devid": (0xF001DB3F, 0),
-            "devid_word1_mask": 0xff,
-            "csum_vec": 7,
-            "cpu_type": "thumb",
-        },
-        "lpc1832" : {
-            "flash_sector" : flash_sector_lpc18xx,
-            "flash_bank_addr": (0x1a000000),
-            "flash_prog_buffer_base" : 0x10081000,
-            "csum_vec": 7,
-            "cpu_type": "thumb",
-        },
-        "lpc1833" : {
-            "flash_sector" : flash_sector_lpc18xx,
-            "flash_sector_count": 11,
-            "flash_bank_addr": (0x1a000000, 0x1b000000),
-            "flash_prog_buffer_base" : 0x10081000,
-            "devid": (0xf001da30, 0x44),
-            "csum_vec": 7,
-            "cpu_type": "thumb",
-        },
-        "lpc1837" : {
-            "flash_sector" : flash_sector_lpc18xx,
-            "flash_bank_addr": (0x1a000000, 0x1b000000),
-            "flash_prog_buffer_base" : 0x10081000,
-            "devid": (0xf001da30, 0),
-            "csum_vec": 7,
-            "cpu_type": "thumb",
-        },
-        "lpc1853" : {
-            "flash_sector" : flash_sector_lpc18xx,
-            "flash_sector_count": 11,
-            "flash_bank_addr": (0x1a000000, 0x1b000000),
-            "flash_prog_buffer_base" : 0x10081000,
-            "devid": (0xf001d830, 0),
-            "csum_vec": 7,
-            "cpu_type": "thumb",
-        },
-        "lpc1857" : {
-            "flash_sector" : flash_sector_lpc18xx,
-            "flash_bank_addr": (0x1a000000, 0x1b000000),
-            "flash_prog_buffer_base" : 0x10081000,
-            "devid": (0xf001d830, 0x44),
-            "csum_vec": 7,
-            "cpu_type": "thumb",
-        },
+    },
+    "lpc2388": {
+        "flash_sector": flash_sector_lpc23xx,
+        "devid": 402718517
+    },
+    # lpc21xx
+    # some incomplete info here need at least sector count
+    "lpc2141": {
+        "devid": 196353,
+        "flash_sector": flash_sector_lpc23xx,
+        "flash_sector_count": 8,
+    },
+    "lpc2142": {
+        "flash_sector": flash_sector_lpc23xx,
+        "flash_sector_count": 9,
+        "devid": 196369,
+    },
+    "lpc2144": {
+        "flash_sector": flash_sector_lpc23xx,
+        "flash_sector_count": 11,
+        "devid": 196370,
+    },
+    "lpc2146": {
+        "flash_sector": flash_sector_lpc23xx,
+        "flash_sector_count": 15,
+        "devid": 196387,
+    },
+    "lpc2148": {
+        "flash_sector": flash_sector_lpc23xx,
+        "flash_sector_count": 27,
+        "devid": 196389,
+    },
+    "lpc2109": {
+        "flash_sector": flash_sector_lpc21xx_64,
+        "devid": 33685249
+    },
+    "lpc2119": {
+        "flash_sector": flash_sector_lpc21xx_128,
+        "devid": 33685266
+    },
+    "lpc2129": {
+        "flash_sector": flash_sector_lpc21xx_256,
+        "devid": 33685267
+    },
+    "lpc2114": {
+        "flash_sector": flash_sector_lpc21xx_128,
+        "devid": 16908050
+    },
+    "lpc2124": {
+        "flash_sector": flash_sector_lpc21xx_256,
+        "devid": 16908051
+    },
+    "lpc2194": {
+        "flash_sector": flash_sector_lpc21xx_256,
+        "devid": 50462483
+    },
+    "lpc2292": {
+        "flash_sector": flash_sector_lpc21xx_256,
+        "devid": 67239699
+    },
+    "lpc2294": {
+        "flash_sector": flash_sector_lpc21xx_256,
+        "devid": 84016915
+    },
+    # lpc22xx
+    "lpc2212": {
+        "flash_sector": flash_sector_lpc21xx_128
+    },
+    "lpc2214": {
+        "flash_sector": flash_sector_lpc21xx_256
+    },
+    # lpc24xx
+    "lpc2458": {
+        "flash_sector": flash_sector_lpc23xx,
+        "devid": 352386869,
+    },
+    "lpc2468": {
+        "flash_sector": flash_sector_lpc23xx,
+        "devid": 369164085,
+    },
+    "lpc2478": {
+        "flash_sector": flash_sector_lpc23xx,
+        "devid": 386006837,
+    },
+    # lpc17xx
+    "lpc1769": {
+        "flash_sector": flash_sector_lpc17xx,
+        "flash_prog_buffer_base": 0x10000200,
+        "csum_vec": 7,
+        "devid": 0x26113f37,
+        "cpu_type": "thumb",
+    },
+    "lpc1768": {
+        "flash_sector": flash_sector_lpc17xx,
+        "flash_prog_buffer_base": 0x10001000,
+        "csum_vec": 7,
+        "devid": 0x26013f37,
+        "cpu_type": "thumb",
+    },
+    "lpc1767": {
+        "flash_sector": flash_sector_lpc17xx,
+        "flash_prog_buffer_base": 0x10001000,
+        "csum_vec": 7,
+        "devid": 0x26012837,
+        "cpu_type": "thumb",
+    },
+    "lpc1766": {
+        "flash_sector": flash_sector_lpc17xx,
+        "flash_prog_buffer_base": 0x10001000,
+        "csum_vec": 7,
+        "devid": 0x26013f33,
+        "cpu_type": "thumb",
+    },
+    "lpc1765": {
+        "flash_sector": flash_sector_lpc17xx,
+        "flash_prog_buffer_base": 0x10001000,
+        "csum_vec": 7,
+        "devid": 0x26013733,
+        "cpu_type": "thumb",
+    },
+    "lpc1764": {
+        "flash_sector": flash_sector_lpc17xx,
+        "flash_prog_buffer_base": 0x10001000,
+        "csum_vec": 7,
+        "devid": 0x26011922,
+        "cpu_type": "thumb",
+    },
+    "lpc1763": {
+        "flash_sector": flash_sector_lpc17xx,
+        "flash_prog_buffer_base": 0x10001000,
+        "csum_vec": 7,
+        "devid": 0x26012033,
+        "cpu_type": "thumb",
+    },
+    "lpc1759": {
+        "flash_sector": flash_sector_lpc17xx,
+        "flash_prog_buffer_base": 0x10001000,
+        "csum_vec": 7,
+        "devid": 0x25113737,
+        "cpu_type": "thumb",
+    },
+    "lpc1758": {
+        "flash_sector": flash_sector_lpc17xx,
+        "flash_prog_buffer_base": 0x10001000,
+        "csum_vec": 7,
+        "devid": 0x25013f37,
+        "cpu_type": "thumb",
+    },
+    "lpc1756": {
+        "flash_sector": flash_sector_lpc17xx,
+        "flash_prog_buffer_base": 0x10001000,
+        "csum_vec": 7,
+        "devid": 0x25011723,
+        "cpu_type": "thumb",
+    },
+    "lpc1754": {
+        "flash_sector": flash_sector_lpc17xx,
+        "flash_prog_buffer_base": 0x10001000,
+        "csum_vec": 7,
+        "devid": 0x25011722,
+        "cpu_type": "thumb",
+    },
+    "lpc1752": {
+        "flash_sector": flash_sector_lpc17xx,
+        "flash_prog_buffer_base": 0x10001000,
+        "csum_vec": 7,
+        "devid": 0x25001121,
+        "cpu_type": "thumb",
+    },
+    "lpc1751": {
+        "flash_sector": flash_sector_lpc17xx,
+        "flash_prog_buffer_base": 0x10001000,
+        "csum_vec": 7,
+        "devid": 0x25001110,
+        "cpu_type": "thumb",
+    },
+    "lpc4078": {
+        "flash_sector": flash_sector_lpc40xx,
+        "flash_prog_buffer_base": 0x10001000,
+        "csum_vec": 7,
+        "devid": 0x47193F47,
+        "cpu_type": "thumb",
+    },
+    "lpc1114": {
+        "flash_sector": flash_sector_lpc11xx,
+        "flash_prog_buffer_base": 0x10000400,
+        "devid": 0x0444102B,
+        "flash_prog_buffer_size": 1024
+    },
+    # lpc18xx
+    "lpc1817": {
+        "flash_sector": flash_sector_lpc18xx,
+        "flash_bank_addr": (0x1a000000, 0x1b000000),
+        "flash_prog_buffer_base": 0x10081000,
+        "devid": (0xF001DB3F, 0),
+        "devid_word1_mask": 0xff,
+        "csum_vec": 7,
+        "cpu_type": "thumb",
+    },
+    "lpc1832": {
+        "flash_sector": flash_sector_lpc18xx,
+        "flash_bank_addr": (0x1a000000),
+        "flash_prog_buffer_base": 0x10081000,
+        "csum_vec": 7,
+        "cpu_type": "thumb",
+    },
+    "lpc1833": {
+        "flash_sector": flash_sector_lpc18xx,
+        "flash_sector_count": 11,
+        "flash_bank_addr": (0x1a000000, 0x1b000000),
+        "flash_prog_buffer_base": 0x10081000,
+        "devid": (0xf001da30, 0x44),
+        "csum_vec": 7,
+        "cpu_type": "thumb",
+    },
+    "lpc1837": {
+        "flash_sector": flash_sector_lpc18xx,
+        "flash_bank_addr": (0x1a000000, 0x1b000000),
+        "flash_prog_buffer_base": 0x10081000,
+        "devid": (0xf001da30, 0),
+        "csum_vec": 7,
+        "cpu_type": "thumb",
+    },
+    "lpc1853": {
+        "flash_sector": flash_sector_lpc18xx,
+        "flash_sector_count": 11,
+        "flash_bank_addr": (0x1a000000, 0x1b000000),
+        "flash_prog_buffer_base": 0x10081000,
+        "devid": (0xf001d830, 0),
+        "csum_vec": 7,
+        "cpu_type": "thumb",
+    },
+    "lpc1857": {
+        "flash_sector": flash_sector_lpc18xx,
+        "flash_bank_addr": (0x1a000000, 0x1b000000),
+        "flash_prog_buffer_base": 0x10081000,
+        "devid": (0xf001d830, 0x44),
+        "csum_vec": 7,
+        "cpu_type": "thumb",
+    },
 }
+
 
 prog = None
 
@@ -552,24 +408,124 @@ LPC_CHAR = {'Question': b'?',
             'SynchronizedLeadingZeros': b'\x00\x00Synchronized\r\n',
             'OK': b'OK\r\n'}
 
-## Animation stuff
-ANIMATIONS = {
-    "circles": [0x25D0, 0x25D3, 0x25D1, 0x25D2],
-    "quadrants": [0x259F, 0x2599, 0x259B, 0x259C],
-    "trigrams": [0x2630, 0x2631, 0x2632, 0x2634],
-    "squarefills": [0x25E7, 0x25E9, 0x25E8, 0x25EA],
-    "spaces": [0x2008, 0x2008, 0x2008, 0x2008],
-    "braille":
-    [0x2840, 0x2844, 0x2846, 0x2847, 0x28c7, 0x28e7, 0x28f7, 0x28fF],
-    "dots12": [
-        "⢀⠀","⡀⠀","⠄⠀","⢂⠀","⡂⠀","⠅⠀","⢃⠀","⡃⠀","⠍⠀","⢋⠀","⡋⠀","⠍⠁","⢋⠁",
-        "⡋⠁","⠍⠉","⠋⠉","⠋⠉","⠉⠙","⠉⠙","⠉⠩","⠈⢙","⠈⡙","⢈⠩","⡀⢙","⠄⡙","⢂⠩",
-        "⡂⢘","⠅⡘","⢃⠨","⡃⢐","⠍⡐","⢋⠠","⡋⢀","⠍⡁","⢋⠁","⡋⠁","⠍⠉","⠋⠉","⠋⠉",
-        "⠉⠙","⠉⠙","⠉⠩","⠈⢙","⠈⡙","⠈⠩","⠀⢙","⠀⡙","⠀⠩","⠀⢘","⠀⡘","⠀⠨","⠀⢐",
-        "⠀⡐","⠀⠠","⠀⢀","⠀⡀"
-    ]
-}
-selected_animation = ANIMATIONS["dots12"]
+
+class data_rec:
+    def __init__(self, addr, data):
+        if type(data) != type(b""):
+            raise Exception("data is not a binary string")
+        self.addr = addr
+        self.data = data
+
+    def __repr__(self):
+        return "%08x: %x" % (self.addr, len(self.data))
+
+
+class ihex:
+    TYPE_DATA = 0
+    TYPE_EOF = 1
+    TYPE_EXTENDED_SEGMENT_ADDR = 2
+    TYPE_START_SEGMENT_ADDR = 3
+    TYPE_EXTENDED_LINEAR_ADDR = 4
+    TYPE_START_LINEAR_ADDR = 5
+
+    def __init__(self, filename):
+        fd = open(filename, "r")
+
+        self.data = []
+
+        self.start_addr = None
+
+        base_addr = 0
+
+        line_no = 0
+        for line in fd:
+            l = line.strip()
+            line_no += 1
+            if l[0] != ":":
+                raise Exception("invalid initial character '%s' line %d",
+                                (l[0], line_no))
+            if len(l[1:]) % 2 != 0:
+                raise Exception("line length not a multiple of two: line %d" %
+                                line_no)
+
+            (l, addr, type, data) = self.line_parse(l[1:], line_no)
+
+            if l != len(data):
+                print("data length does not match length field %d" % line_no)
+
+            if type == self.TYPE_EOF:
+                return
+
+            if type == self.TYPE_EXTENDED_SEGMENT_ADDR:
+                base_addr = 0x10 * self.multi_val(data)
+
+            if type == self.TYPE_EXTENDED_LINEAR_ADDR:
+                base_addr = 0x10000 * self.multi_val(data)
+
+            if type == self.TYPE_START_SEGMENT_ADDR or \
+                    type == self.TYPE_START_LINEAR_ADDR:
+                if self.start_addr:
+                    print("start address set twice: line %d" % line_no)
+                self.start_addr = self.multi_val(data)
+
+            if type == self.TYPE_DATA:
+                self.data.append(data_rec(addr + base_addr,
+                                          self.intlist_tostr(data)))
+
+    def line_parse(self, hexstring, line_no):
+        list = []
+        cksum = 0
+        for i in range(0, len(hexstring), 2):
+            val = int(hexstring[i:i+2], 16)
+            list.append(val)
+            cksum += val
+
+        cksum %= 0x100
+        if cksum != 0:
+            raise Exception("invalid checksum: line %d" % line_no)
+
+        return (list[0], self.multi_val(list[1:3]), list[3], list[4:-1])
+
+    def intlist_tostr(self, list):
+        data = bytes(list)
+        if isinstance(data, str):
+            data = b''.join([chr(x) for x in list])
+        return data
+
+    def multi_val(self, data):
+        sum = 0
+        for val in data:
+            sum = sum * 0x100 + val
+        return sum
+
+    def dump(self):
+        for d in self.data:
+            print(d)
+
+    def padding(self, fill, len):
+        intlist = [fill for _ in range(len)]
+        return self.intlist_tostr(intlist)
+
+    def flatten(self, fill=0xff):
+        sort_list = []
+        for d in self.data:
+            sort_list.append((d.addr, d.data))
+        sort_list.sort(key=lambda x: x[0])
+        data = b''
+        last_addr = sort_list[0][0]
+        start_addr = last_addr
+        for e in sort_list:
+            addr = e[0]
+            l = len(e[1])
+            pad = addr - last_addr
+            if pad < 0:
+                raise Exception("overlapping sections in file")
+            if pad > 0:
+                data += self.padding(fill, pad)
+                l += pad
+            data += e[1]
+            last_addr += l
+        return (start_addr, data)
 
 
 def unichar(i):
@@ -577,21 +533,6 @@ def unichar(i):
         return chr(i)
     except ValueError:
         return struct.pack('i', i).decode('utf-32')
-
-
-def progress_bar(bar_length, current_block, total_blocks):
-    bar_len = bar_length
-    filled_len = int(round(bar_len * (current_block + 1) / float(total_blocks)))
-
-    percent = round(100.0 * (current_block + 1) / float(total_blocks), 1)
-
-    bar = "=" * (filled_len - 1)
-    bar = bar + "-" * (bar_len - filled_len)
-
-    suffix = "Block # 0x{:X} of 0x{:X}".format(current_block + 1, int(total_blocks))
-
-    sys.stdout.write("{} {}% {}\r".format(bar, percent, suffix))
-    sys.stdout.flush()
 
 
 class AutoLPCPortFinder:
@@ -602,7 +543,7 @@ class AutoLPCPortFinder:
         bytes_sent = port.write(bytearray(payload))
         if bytes_sent != len(payload):
             log(error_message)
-        elif debug_message:
+        else:
             log(debug_message)
 
     def port_read(self, port, number_of_bytes):
@@ -621,12 +562,7 @@ class AutoLPCPortFinder:
 
         for port_info in serial_device_list:
             try:
-                # On Macs, we have extra ports that are likely not real serial ports
-                if "Bluetooth" in port_info.device or "AirPods" in port_info.device:
-                    logging.info('Skipping port %s because it is probably not a serial port', port_info.device)
-                    continue
-                else:
-                    logging.info("Trying port '%s'", port_info.device)
+                logging.debug(f"Trying port {port_info.device}")
 
                 port = serial.Serial(
                     port=port_info.device,
@@ -637,37 +573,40 @@ class AutoLPCPortFinder:
                     timeout=1)
 
                 sync_successful = self.attempt_sync(port)
+
                 if sync_successful:
-                    logging.info("LPC device found on %s", port_info.device)
+                    logging.info(
+                        f"LPC device found on port {port_info.device}")
+                    logging.debug("WE GOOD YA HERD")
                     port.close()
                     return port_info.device
+
             except (OSError, serial.SerialException) as e:
-                logging.debug('excpetion on port %s', e)
+                logging.debug(f'excpetion on port {e}')
                 continue
 
         return None
 
-    def attempt_sync(self, serial):
-        log('-'*80)
-        logging.info('Attempting to sync with device at %s', serial.port)
-        enter_isp(serial)
-        self.port_write_and_verify(serial, LPC_CHAR['Question'])
+    def attempt_sync(self, port):
+        serial_device = SerialDevice(port.port, port.baudrate)
+        serial_device.isp_mode()
 
-        # We should not need the sleep while reading
-        # time.sleep(COM_PORT_DELAY)
-        response = self.port_read(serial, 14)
-        if len(response) > 0:
-            logging.info('Response: %s', response)
-        else:
-            logging.warning('No response from %s', serial.port)
+        port.flush()
+        port.reset_input_buffer()
+        port.reset_output_buffer()
+
+        logging.debug(f'Attempting to sync with device at {port.port}')
+        self.port_write_and_verify(port, LPC_CHAR['Question'])
+        time.sleep(.100)
+        response = self.port_read(port, 14)
+        logging.debug(f'Response = {response}')
 
         if (response == LPC_CHAR['Synchronized'] or
-            response == LPC_CHAR['SynchronizedLeadingZeros']):
-            #time.sleep(COM_PORT_DELAY)
-            self.port_write_and_verify(serial, LPC_CHAR['Synchronized'])
-
-            #time.sleep(COM_PORT_DELAY)
-            response = self.port_read(serial, 17)
+                response == LPC_CHAR['SynchronizedLeadingZeros']):
+            time.sleep(.100)
+            self.port_write_and_verify(port, LPC_CHAR['Synchronized'])
+            time.sleep(.100)
+            response = self.port_read(port, 17)
             return len(response) >= 4 and response[-4:] == LPC_CHAR['OK']
         return False
 
@@ -696,46 +635,6 @@ def panic(str):
     sys.exit(1)
 
 
-def syntax():
-    panic(
-"""\
-{0} <serial device> <image_file> : program image file to processor.
-{0} --udp <ip address> <image_file> : program processor using Ethernet.
-{0} --start=<addr> <serial device> : start the device at <addr>.
-{0} --read=<file> --addr=<address> --len=<length> <serial device>:
-            read length bytes from address and dump them to a file.
-{0} --serialnumber <serial device> : get the device serial number
-{0} --list : list supported processors.
-options:
-    --cpu=<cpu> : set the cpu type.
-    --oscfreq=<freq> : set the oscillator frequency.
-    --baud=<baud> : set the baud rate.
-    --xonxoff : enable xonxoff flow control.
-    --control : use RTS and DTR to control reset and int0.
-    --addr=<image start address> : set the base address for the image.
-    --verbose : enable debug message output.
-    --verify : read the device after programming.
-    --verifyonly : don't program, just verify.
-    --eraseonly : don't program, just erase. Implies --eraseall.
-    --eraseall : erase all flash not just the area written to.
-    --blankcheck : don't program, just check that the flash is blank.
-    --filetype=[ihex|bin] : set filetype to intel hex format or raw binary.
-    --bank=[0|1] : select bank for devices with flash banks.
-    --port=<udp port> : UDP port number to use (default 41825).
-    --mac=<mac address> : MAC address to associate IP address with.\
-""".format(os.path.basename(sys.argv[0])))
-
-
-def enter_isp(serial):
-    serial.dtr = 1
-    serial.rts = 1
-    time.sleep(COM_PORT_DELAY)
-    serial.reset_input_buffer()
-    serial.reset_output_buffer()
-    serial.dtr = 0
-    time.sleep(COM_PORT_DELAY)
-    serial.rts = 0
-
 class SerialDevice(object):
     def __init__(self, device, baud, xonxoff=False, control=False):
         # Create the Serial object without port to avoid automatic opening
@@ -747,18 +646,13 @@ class SerialDevice(object):
 
         # Select and open the port after RTS and DTR are set to zero
         self._serial.port = device
-
-        try:
-            self._serial.open()
-        except serial.serialutil.SerialException as err:
-            logging.error(err)
-            sys.exit(-1)  # Exit early
+        self._serial.open()
 
         # set a two second timeout just in case there is nothing connected
         # or the device is in the wrong mode.
         # This timeout is too short for slow baud rates but who wants to
         # use them?
-        self._serial.timeout = COM_PORT_TIMEOUT
+        self._serial.timeout = 5
         # device wants Xon Xoff flow control
         if xonxoff:
             self._serial.xonxoff = 1
@@ -775,7 +669,14 @@ class SerialDevice(object):
     # this is of course only possible if the signals are connected in
     # this way
     def isp_mode(self):
-        enter_isp(self._serial)
+        self.reset(0)
+        time.sleep(.1)
+        self.reset(1)
+        self.int0(1)
+        time.sleep(.1)
+        self.reset(0)
+        time.sleep(.1)
+        self.int0(0)
 
     def reset(self, level):
         if self.reset_pin == "rts":
@@ -822,16 +723,16 @@ class SerialDevice(object):
 
     def close(self):
         if self._serial.is_open:
-          self._serial.flush()
-          self._serial.reset_input_buffer()
-          self._serial.reset_output_buffer()
-          # This is a workaround for a problem with serial terminals after the
-          # usage of pySerial where the vmin (or min) serial flag is set to 0.
-          # This causes chrome.serial and other serial port readers to throw an
-          # exception and lose control over the serial device.
-          self._serial.inter_byte_timeout = 1
-          self._serial._reconfigure_port()
-          self._serial.close()
+            self._serial.flush()
+            self._serial.reset_input_buffer()
+            self._serial.reset_output_buffer()
+            # This is a workaround for a problem with serial terminals after the
+            # usage of pySerial where the vmin (or min) serial flag is set to 0.
+            # This causes chrome.serial and other serial port readers to throw an
+            # exception and lose control over the serial device.
+            self._serial.inter_byte_timeout = 1
+            self._serial._reconfigure_port(force_update=True)
+            self._serial.close()
 
 
 class UdpDevice(object):
@@ -874,10 +775,11 @@ class UdpDevice(object):
         if timeout:
             self._sock.timeout = ot
 
-        return line.decode("UTF-8", "ignore").replace('\r','').replace('\n','')
+        return line.decode("UTF-8", "ignore").replace('\r', '').replace('\n', '')
 
 
-class NxpProg:
+class nxpprog:
+
     def __init__(self, cpu, device, baud, osc_freq, xonxoff=False, control=False, address=None, verify=False):
         self.echo_on = True
         self.verify = verify
@@ -897,7 +799,6 @@ class NxpProg:
             self.device = UdpDevice(address)
         else:
             self.device = SerialDevice(device, baud, xonxoff, control)
-            self.device.isp_mode()
 
         self.cpu = cpu
 
@@ -909,6 +810,8 @@ class NxpProg:
             self.sector_commands_need_bank = False
         else:
             self.sector_commands_need_bank = True
+        self.current_address = 0
+        self.total_length = 0
 
     def connection_init(self, osc_freq):
         self.sync(osc_freq)
@@ -933,7 +836,7 @@ class NxpProg:
                     break
             if self.cpu == "autodetect":
                 panic("Cannot autodetect from device id %d(0x%x), set cpu name manually" %
-                        (devid, devid))
+                      (devid, devid))
 
         # unlock write commands
         self.isp_command("U 23130")
@@ -977,8 +880,8 @@ class NxpProg:
                 'INVALID_BAUD_RATE: Invalid baud rate setting',
                 'INVALID_STOP_BIT: Invalid stop bit setting',
                 'CODE_READ_PROTECTION_ENABLED: Code read protection enabled'
-                ]
-            str = str.replace('\r','').replace('\n','')
+            ]
+            str = str.replace('\r', '').replace('\n', '')
             errstr = error_desc[err] if err < len(error_desc) else ""
             panic("%s: %d - %s" % (str, err, errstr))
 
@@ -1076,6 +979,7 @@ class NxpProg:
                 c_line_size = self.uu_line_size
             block = data[i:i+c_line_size]
             bstr = binascii.b2a_uu(block)
+            self.progress.update(self.progress_bar_task, advance=len(block))
             self.dev_write(bstr)
 
         retry = 3
@@ -1124,9 +1028,10 @@ class NxpProg:
         return decoded[0:linelen]
 
     def read_block(self, addr, data_len, fd=None):
-        self.isp_command("R %d %d" % ( addr, data_len ))
+        self.isp_command("R %d %d" % (addr, data_len))
 
-        expected_lines = (data_len + self.uu_line_size - 1) // self.uu_line_size
+        expected_lines = (data_len + self.uu_line_size -
+                          1) // self.uu_line_size
 
         data = ""
         for i in range(0, expected_lines, 20):
@@ -1144,7 +1049,8 @@ class NxpProg:
             s = self.dev_readline()
 
             if int(s) != self.sum(cdata):
-                panic("Checksum mismatch on read got 0x%x expected 0x%x" % (int(s), self.sum(data)))
+                panic("Checksum mismatch on read got 0x%x expected 0x%x" %
+                      (int(s), self.sum(data)))
             else:
                 self.dev_writeln(self.OK)
 
@@ -1158,20 +1064,20 @@ class NxpProg:
         else:
             return data
 
-    def write_ram_data(self, addr, data):
+    def write_ram_data(self, addr, data, total_length):
         image_len = len(data)
-        for i in range(0, image_len, self.uu_block_size):
 
+        for i in range(0, image_len, self.uu_block_size):
             a_block_size = image_len - i
             if a_block_size > self.uu_block_size:
                 a_block_size = self.uu_block_size
 
-            self.isp_command("W %d %d" % ( addr, a_block_size ))
+            self.isp_command("W %d %d" % (addr, a_block_size))
 
             retry = 3
             while retry > 0:
                 retry -= 1
-                err = self.write_ram_block(addr, data[i : i + a_block_size])
+                err = self.write_ram_block(addr, data[i: i + a_block_size])
                 if not err:
                     break
                 elif err != "resend":
@@ -1187,7 +1093,7 @@ class NxpProg:
         if flash_base_addr == 0:
             faddr = 0
         else:
-            faddr = flash_base_addr[0] # fix to have a current flash bank
+            faddr = flash_base_addr[0]  # fix to have a current flash bank
         for i in range(0, len(table)):
             n_faddr = faddr + table[i] * 1024
             if addr >= faddr and addr < n_faddr:
@@ -1221,7 +1127,7 @@ class NxpProg:
         csum = self.U32_MOD - csum
 
         logging.debug("Inserting intvec checksum 0x%08x in image at offset %d" %
-                (csum, valid_image_csum_vec))
+                      (csum, valid_image_csum_vec))
 
         intvecs_list[valid_image_csum_vec] = csum
 
@@ -1243,7 +1149,7 @@ class NxpProg:
         self.prepare_flash_sectors(start_sector, end_sector)
 
         logging.info("Erasing flash sectors %d-%d" %
-            (start_sector, end_sector))
+                     (start_sector, end_sector))
 
         if self.sector_commands_need_bank:
             self.isp_command("E %d %d 0" % (start_sector, end_sector))
@@ -1252,7 +1158,7 @@ class NxpProg:
 
         if verify:
             logging.info("Blank checking sectors %d-%d" %
-                (start_sector, end_sector))
+                         (start_sector, end_sector))
             self.blank_check_sectors(start_sector, end_sector)
 
     def blank_check_sectors(self, start_sector, end_sector):
@@ -1268,8 +1174,8 @@ class NxpProg:
             if result == str(CMD_SUCCESS):
                 pass
             elif result == str(SECTOR_NOT_BLANK):
-                self.dev_readline() # offset
-                self.dev_readline() # content
+                self.dev_readline()  # offset
+                self.dev_readline()  # content
             else:
                 self.errexit("'%s' error" % cmd, status)
         panic = old_panic
@@ -1294,25 +1200,28 @@ class NxpProg:
 
     def erase_all(self, verify=False):
         end_sector = self.get_cpu_parm("flash_sector_count",
-            len(self.get_cpu_parm("flash_sector"))) - 1
+                                       len(self.get_cpu_parm("flash_sector"))) - 1
 
         self.erase_sectors(0, end_sector, verify)
 
     def blank_check_all(self):
         end_sector = self.get_cpu_parm("flash_sector_count",
-            len(self.get_cpu_parm("flash_sector"))) - 1
+                                       len(self.get_cpu_parm("flash_sector"))) - 1
 
         self.blank_check_sectors(0, end_sector)
 
-    def prog_image(self, image, flash_addr_base=0, erase_all=False, verify=False):
+    def prog_image(self, image, flash_addr_base=0,
+                   erase_all=False, verify=False):
         global panic
         success = True
 
         # the base address of the ram block to be written to flash
-        ram_addr = self.get_cpu_parm("flash_prog_buffer_base", flash_prog_buffer_base_default)
+        ram_addr = self.get_cpu_parm("flash_prog_buffer_base",
+                                     flash_prog_buffer_base_default)
         # the size of the ram block to be written to flash
         # 256 | 512 | 1024 | 4096
-        ram_block = self.get_cpu_parm("flash_prog_buffer_size", flash_prog_buffer_size_default)
+        ram_block = self.get_cpu_parm("flash_prog_buffer_size",
+                                      flash_prog_buffer_size_default)
 
         # if the image starts at the start of a flash bank then make it bootable
         # by inserting a checksum at the right place in the vector table
@@ -1323,9 +1232,10 @@ class NxpProg:
             image = self.insert_csum(image)
 
         image_len = len(image)
+        self.total_length = image_len
+
         # pad to a multiple of ram_block size with 0xff
         pad_count_rem = image_len % ram_block
-        pad_count = 0
         if pad_count_rem != 0:
             pad_count = ram_block - pad_count_rem
             image += self.bytestr(0xff, pad_count)
@@ -1336,55 +1246,64 @@ class NxpProg:
         if erase_all:
             self.erase_all(verify)
         else:
-            self.erase_flash_range(flash_addr_base, flash_addr_base + image_len - 1, verify)
+            self.erase_flash_range(
+                flash_addr_base, flash_addr_base + image_len - 1, verify)
 
         sys.stdout.write('\r\n')
         sys.stdout.flush()
 
-        for image_index in range(0, image_len, ram_block):
-            a_ram_block = image_len - image_index
-            if a_ram_block > ram_block:
-                a_ram_block = ram_block
+        with Progress(SpinnerColumn("dots"),
+                      *Progress.get_default_columns(),
+                      TimeElapsedColumn(),
+                      MofNCompleteColumn()) as progress:
+            self.progress_bar_task = progress.add_task(
+                "Uploading...", total=image_len)
+            self.progress = progress
 
-            flash_addr_start = image_index + flash_addr_base
-            flash_addr_end = flash_addr_start + a_ram_block - 1
+            for image_index in range(0, image_len, ram_block):
+                a_ram_block = image_len - image_index
+                if a_ram_block > ram_block:
+                    a_ram_block = ram_block
 
-            logging.debug("Writing %d bytes to 0x%x" %
-                (a_ram_block, flash_addr_start))
+                flash_addr_start = image_index + flash_addr_base
+                flash_addr_end = flash_addr_start + a_ram_block - 1
 
-            progress_bar(30, flash_addr_start, image_len)
+                logging.debug("Writing %d bytes to 0x%x" %
+                              (a_ram_block, flash_addr_start))
 
-            self.write_ram_data(ram_addr,
-                    image[image_index: image_index + a_ram_block])
+                self.current_address = flash_addr_start
 
-            s_flash_sector = self.find_flash_sector(flash_addr_start)
+                self.write_ram_data(ram_addr,
+                                    image[image_index: image_index + a_ram_block], image_len)
 
-            e_flash_sector = self.find_flash_sector(flash_addr_end)
+                s_flash_sector = self.find_flash_sector(flash_addr_start)
 
-            self.prepare_flash_sectors(s_flash_sector, e_flash_sector)
+                e_flash_sector = self.find_flash_sector(flash_addr_end)
 
-            # copy ram to flash
-            self.isp_command("C %d %d %d" %
-                    (flash_addr_start, ram_addr, a_ram_block))
+                self.prepare_flash_sectors(s_flash_sector, e_flash_sector)
 
-            # optionally compare ram and flash
-            if verify:
-                old_panic = panic
-                panic = log
-                result = self.isp_command("M %d %d %d" %
-                                          (flash_addr_start, ram_addr, a_ram_block))
-                panic = old_panic
-                if result == str(CMD_SUCCESS):
-                    pass
-                elif result == str(COMPARE_ERROR):
-                    self.dev_readline() # offset
-                    success = False
-                else:
-                    self.errexit("'%s' '%s' error" % (cmd, status))
+                # copy ram to flash
+                self.isp_command("C %d %d %d" %
+                                 (flash_addr_start, ram_addr, a_ram_block))
 
-        progress_bar(30, image_len - 1, image_len)
+                # optionally compare ram and flash
+                if verify:
+                    old_panic = panic
+                    panic = log
+                    result = self.isp_command("M %d %d %d" %
+                                              (flash_addr_start, ram_addr, a_ram_block))
+                    panic = old_panic
+                    if result == str(CMD_SUCCESS):
+                        pass
+                    elif result == str(COMPARE_ERROR):
+                        self.dev_readline()  # offset
+                        success = False
+                    else:
+                        self.errexit("'%s' '%s' error" % (cmd, status))
 
-        sys.stdout.write('\r\n\r\n')
+                image_index += self.uu_block_size
+
+        sys.stdout.write('\r\n')
         sys.stdout.flush()
         return success
 
@@ -1403,7 +1322,7 @@ class NxpProg:
         if flash_base_addr == 0:
             faddr = 0
         else:
-            faddr = flash_base_addr[0] # fix to have a current flash bank
+            faddr = flash_base_addr[0]  # fix to have a current flash bank
 
         index = 0
         sector = start_sector
@@ -1416,7 +1335,7 @@ class NxpProg:
             length = 4 * ((end - start) // 4)
 
             logging.info("Verify sector %i: Reading %d bytes from 0x%x" %
-                (sector, length, start))
+                         (sector, length, start))
             data = self.read_block(start, length)
             if isinstance(image[0], int):
                 data = [ord(x) for x in data]
@@ -1477,13 +1396,11 @@ class NxpProg:
         return ' '.join([id1, id2, id3, id4])
 
 
-def main(argv=None):
+def main(argv=None, args={}):
     global prog
 
-    args = parser.parse_args()
-
     # defaults
-    osc_freq = 16000 # kHz
+    osc_freq = 16000  # kHz
     baud = 115200
     device = None
     cpu = "autodetect"
@@ -1505,71 +1422,71 @@ def main(argv=None):
     get_serial_number = False
     udp = False
     port = -1
-    mac = "" # "0C-1D-12-E0-1F-10"
+    mac = ""  # "0C-1D-12-E0-1F-10"
 
-    if args.list:
+    if args['list']:
         logging.info("Supported cpus:")
         for val in sorted(cpu_parms.keys()):
             logging.info(" %s" % val)
         sys.exit(0)
-    if args.verbose:
+    if args['verbose']:
         logging.basicConfig(stream=sys.stdout, level=logging.DEBUG)
     else:
         logging.basicConfig(stream=sys.stdout, level=logging.INFO)
-    if args.binary:
-        filename = args.binary
-    if args.device:
-        device = args.device
-    if args.cpu:
-        cpu = args.cpu
-    if args.xonxoff:
+    if args['binary']:
+        filename = args['binary']
+    if args['device']:
+        device = args['device']
+    if args['cpu']:
+        cpu = args['cpu']
+    if args['xonxoff']:
         xonxoff = True
-    if args.osfreq:
-        os_freq = args.osfreq
-    if args.addr:
-        addr = int(args.addr, 0)
-    if args.baud:
-        baud = args.baud
-    if args.eraseall:
-        erase_all = args.eraseall
-    if args.eraseonly:
-        erase_only = args.eraseonly
-    if args.verify:
+    if args['osfreq']:
+        osc_freq = args['osfreq']
+    if args['addr']:
+        addr = int(args['addr'], 0)
+    if args['baud']:
+        baud = args['baud']
+    if args['eraseall']:
+        erase_all = args['eraseall']
+    if args['eraseonly']:
+        erase_only = args['eraseonly']
+    if args['verify']:
         verify = True
-    if args.verifyonly:
+    if args['verifyonly']:
         verify = True
         verify_only = True
-    if args.blankcheck:
+    if args['blankcheck']:
         verify = True
         blank_check = True
-    if args.control:
+    if args['control']:
         control = True
-    if args.filetype:
-        filetype = args.filetype
-    if not (filetype == "bin" or filetype == "ihex" ):
+    if args['filetype']:
+        filetype = args['filetype']
+    if not (filetype == "bin" or filetype == "ihex"):
         panic("Invalid filetype: %s" % filetype)
-    if args.start:
+    if args['start']:
         start = True
-        if args.addr:
-            startaddr = int(args.addr, 0)
+        if args['addr']:
+            startaddr = int(args['addr'], 0)
         else:
             startaddr = 0
-    if args.bank:
+    if args['bank']:
         select_bank = True
-        bank = args.bank
-    if args.read:
+        bank = args['bank']
+    if args['read']:
         read = True
         readfile = a
-    if args.serialnumber:
+    if args['serialnumber']:
         get_serial_number = True
-    if args.len:
-        readlen = args.len
-    if args.udp:
+    if args['len']:
+        readlen = args['len']
+    if args['udp']:
         udp = True
-    if args.port:
-        port = int(args.port)
-    if args.mac:
-        mac = args.mac
+    if args['port']:
+        port = int(args['port'])
+    if args['mac']:
+        mac = args['mac']
 
     if cpu != "autodetect" and not cpu in cpu_parms:
         panic("Unsupported cpu %s" % cpu)
@@ -1585,10 +1502,10 @@ def main(argv=None):
             if ':' in device:
                 device, port = tuple(device.split(':'))
                 port = int(port)
-                if port<0 or port>65535:
+                if port < 0 or port > 65535:
                     panic("Bad port number: %d" % port)
             parts = [int(x) for x in device.split('.')]
-            if len(parts)!=4 or min(parts)<0 or max(parts)>255:
+            if len(parts) != 4 or min(parts) < 0 or max(parts) > 255:
                 panic("Bad IPv4-address: %s" % device)
             device = '.'.join([str(x) for x in parts])
         elif ':' in device:
@@ -1600,16 +1517,18 @@ def main(argv=None):
             port = 41825
         if mac:
             parts = [int(x, 16) for x in mac.split('-')]
-            if len(parts)!=6 or min(parts)<0 or max(parts)>255:
+            if len(parts) != 6 or min(parts) < 0 or max(parts) > 255:
                 panic("Bad MAC-address: %s" % mac)
-            mac = '-'.join(['%02x'%x for x in parts])
+            mac = '-'.join(['%02x' % x for x in parts])
             logging.info("cpu=%s ip=%s:%d mac=%s" % (cpu, device, port, mac))
         else:
             logging.info("cpu=%s ip=%s:%d" % (cpu, device, port))
     else:
-        logging.info("cpu=%s oscfreq=%d device=%s baud=%d" % (cpu, osc_freq, device, baud))
+        logging.info("cpu=%s osfreq=%d device=%s baud=%d" %
+                     (cpu, osc_freq, device, baud))
 
-    prog = NxpProg(cpu, device, baud, osc_freq, xonxoff, control, (device, port, mac) if udp else None, verify)
+    prog = nxpprog(cpu, device, baud, osc_freq, xonxoff, control,
+                   (device, port, mac) if udp else None, verify)
 
     if erase_only:
         prog.erase_all(verify)
@@ -1629,6 +1548,7 @@ def main(argv=None):
         prog.read_block(flash_addr_base, readlen, fd)
         fd.close()
     else:
+
         if filetype == "autodetect":
             filetype = "ihex" if filename.endswith('hex') else "bin"
 
@@ -1640,11 +1560,12 @@ def main(argv=None):
 
         if not verify_only:
             start = time.time()
-            success = prog.prog_image(image, flash_addr_base, erase_all, verify)
+            success = prog.prog_image(
+                image, flash_addr_base, erase_all, verify)
             stop = time.time()
             elapsed = stop - start
             logging.info("Programmed %s in %.1f seconds" %
-                ("successfully" if success else "with errors", elapsed))
+                         ("successfully" if success else "with errors", elapsed))
 
         if verify:
             start = time.time()
@@ -1652,7 +1573,7 @@ def main(argv=None):
             stop = time.time()
             elapsed = stop - start
             logging.info("Verified %s in %.1f seconds" %
-                ("successfully" if success else "with errors", elapsed))
+                         ("successfully" if success else "with errors", elapsed))
 
         if not verify_only:
             prog.start(flash_addr_base)
@@ -1667,6 +1588,122 @@ def signal_handler(sig, frame):
     sys.exit(0)
 
 
-if __name__ == '__main__':
+@click.command()
+@click.option(
+    '--binary',
+    required=True,
+    help='Path to the firmware.bin file you want to program the board with.')
+@click.option(
+    '--device',
+    required=True,
+    type=str,
+    default="",
+    help='Path to serial device file. In linux the name should be '
+    'something similar to "/dev/ttyUSB0", WSL "/dev/ttyS0", and '
+    'Max OSX "/dev/tty-usbserial-AJ20A5".')
+@click.option(
+    '--udp',
+    is_flag=True,
+    help='Program processor using Ethernet.')
+@click.option(
+    '--cpu',
+    type=str,
+    default="",
+    help='Set the cpu type.')
+@click.option(
+    '--osfreq',
+    type=int,
+    help='Set the oscillator frequency.')
+@click.option(
+    '--baud',
+    type=int,
+    default=115200,
+    help='Set the baud rate.')
+@click.option(
+    '--xonxoff',
+    is_flag=True,
+    help='Enable xonxoff flow control.')
+@click.option(
+    '--control',
+    is_flag=True,
+    help='Use RTS and DTR to control reset and int0.')
+@click.option(
+    '--start',
+    is_flag=True,
+    help='Start the device at a set address.')
+@click.option(
+    '-v',
+    '--verbose',
+    is_flag=True,
+    help='Enable version debug message output.')
+@click.option(
+    '--read',
+    type=str,
+    default="",
+    help='Read from a file.')
+@click.option(
+    '--len',
+    type=int,
+    default=0,
+    help='Number of bytes to be read.')
+@click.option(
+    '--serialnumber',
+    is_flag=True,
+    help='Get the device serial number.')
+@click.option(
+    '--list',
+    is_flag=True,
+    help='List supported processors.')
+@click.option(
+    '--addr',
+    type=str,
+    default='',
+    help='Set the base address for the image.')
+@click.option(
+    '--verify',
+    is_flag=True,
+    help='Read the device after programming.')
+@click.option(
+    '--verifyonly',
+    is_flag=True,
+    help='Don\'t program, just verify.')
+@click.option(
+    '--eraseonly',
+    is_flag=True,
+    help='Don\'t program, just erase. Implies --eraseall.')
+@click.option(
+    '--eraseall',
+    is_flag=True,
+    help='Erase all flash not just the area written to.')
+@click.option(
+    '--blankcheck',
+    is_flag=True,
+    help='Don\'t program, just check that the flash is blank.')
+@click.option(
+    '--filetype',
+    type=str,
+    default='bin',
+    help='Set filetype to intel hex format or raw binary.')
+@click.option(
+    '--bank',
+    type=int,
+    default=0,
+    help='Set filetype to intel hex format or raw binary.')
+@click.option(
+    '--port',
+    type=int,
+    default=41825,
+    help='UDP port number to use (default 41825).')
+@click.option(
+    '--mac',
+    type=str,
+    default='',
+    help='MAC address to associate IP address with.')
+@click.pass_obj
+def run_nxpprog(context, **args):
     signal.signal(signal.SIGINT, signal_handler)
-    sys.exit(main())
+    sys.exit(main([], args))
+
+
+if __name__ == '__main__':
+    run_nxpprog()
