@@ -8,7 +8,8 @@ RUN apt-get update && apt-get install -y lbzip2 && \
     tar xf /dependencies/gcc-arm-none-eabi-8-2019-q3-update-linux.tar.bz2 && \
     rm -rf gcc-arm-none-eabi-8-2019-q3-update/share/doc
 
-FROM frolvlad/alpine-glibc:latest
+FROM frolvlad/alpine-glibc:alpine-3.17_glibc-2.34
+
 
 RUN apk add --no-cache \
     python3 \
