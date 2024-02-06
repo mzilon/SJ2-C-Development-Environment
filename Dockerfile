@@ -19,7 +19,7 @@ RUN apk add --no-cache \
     python3 \
     py3-setuptools \
     scons \
-    ruby ruby-bundler \
+    ruby  \
     gcc musl-dev &&\
     apk update
 
