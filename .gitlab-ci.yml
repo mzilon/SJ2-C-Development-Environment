@@ -34,10 +34,10 @@ unit_test:
   artifacts:
     when: always
     paths:
-      - unit_test_result.xml
+      - "./unit_test_result.xml"
     reports:
       junit: 
-        - unit_test_result.xml
+        - "./unit_test_result.xml"
   except:
       changes:
         - "README.md"
@@ -59,7 +59,7 @@ link_binary:
   artifacts:
     when: always
     paths:
-      - _build_$PROJECT_NAME/$PROJECT_NAME.bin
+      - "_build_$PROJECT_NAME/$PROJECT_NAME.bin"
   except:
       changes:
         - "README.md"
