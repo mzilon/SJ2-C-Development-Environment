@@ -14,7 +14,7 @@ RUN apk add --no-cache \
     python3 \
     py3-setuptools \
     scons \
-    ruby=3.1.4-r0 \
+    ruby==3.0.6-r0 \
     gcc musl-dev &&\
     apk update
 
