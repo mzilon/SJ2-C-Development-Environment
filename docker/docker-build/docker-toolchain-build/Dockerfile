@@ -9,6 +9,9 @@ RUN apt-get update && apt-get install -y lbzip2 && \
     rm -rf gcc-arm-none-eabi-8-2019-q3-update/share/doc
 
 FROM frolvlad/alpine-glibc:latest
+
+ENV RUBY_MAJOR 3.1
+
 RUN apk add --no-cache \
     python3 \
     py3-setuptools \
