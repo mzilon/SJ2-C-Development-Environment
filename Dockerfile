@@ -15,10 +15,9 @@ RUN apk add --no-cache \
     python3 \
     py3-setuptools \
     scons \
+    ruby-bundler \
     gcc musl-dev &&\
     apk update
-
-RUN apk add --no-cache ruby==3.0.6-r0 
 
 COPY --from=builder /home/dev/ /home/dev/
 ENV PATH="/home/dev/gcc-arm-none-eabi-8-2019-q3-update/bin:${PATH}"
