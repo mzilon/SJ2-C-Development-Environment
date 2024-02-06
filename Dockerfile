@@ -10,14 +10,14 @@ RUN apt-get update && apt-get install -y lbzip2 && \
 
 FROM frolvlad/alpine-glibc:alpine-3.17_glibc-2.34
 
-
 RUN apk add --no-cache \
     python3 \
     py3-setuptools \
     scons \
     ruby-bundler \
-    gcc musl-dev &&\
-    apk update
+    gcc musl-dev && \
+    apk update && \
+    apk list --installed
 
 COPY --from=builder /home/dev/ /home/dev/
 ENV PATH="/home/dev/gcc-arm-none-eabi-8-2019-q3-update/bin:${PATH}"
