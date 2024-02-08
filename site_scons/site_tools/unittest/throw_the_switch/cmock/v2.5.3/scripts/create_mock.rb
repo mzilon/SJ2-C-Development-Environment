@@ -1,6 +1,5 @@
-require "#{ENV['CMOCK_DIR']}/lib/cmock"
-
 raise 'Header file to mock must be specified!' unless ARGV.length >= 1
+raise "Output directory must be specified!" unless ARGV.length >= 2
 
 mock_out = ENV.fetch('MOCK_OUT', './build/test/mocks')
 mock_prefix = ENV.fetch('MOCK_PREFIX', 'mock_')
