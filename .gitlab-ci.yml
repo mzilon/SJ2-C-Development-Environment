@@ -25,7 +25,7 @@ docker_build_rb33:
   stage: build_rb33
   image: registry.gitlab.com/ci-cd-examples/docker-buildx
   variables:
-    IMAGE_TAG: $CI_REGISTRY_IMAGE_RB31:latest
+    IMAGE_TAG: $CI_REGISTRY_IMAGE_RB33:latest
   services:
     - docker:dind
   script:
@@ -45,7 +45,7 @@ unit_test:
     - docker:dind
   script:
     - docker run --rm --privileged multiarch/qemu-user-static --reset -p yes
-    - docker run --name docker-test --volume `pwd`:/test --detach -t $CI_REGISTRY_IMAGE:latest
+    - docker run --name docker-test --volume `pwd`:/test --detach -t $CI_REGISTRY_IMAGE_RB33:latest
     - docker exec -w /test docker-test scons --only-unit-test --project=$PROJECT_NAME
     - ls
     - docker container stop docker-test
@@ -59,8 +59,11 @@ unit_test:
         - unit_test_result.xml
   except:
       changes:
-        - "README.md"
-        - "./docker/docker-build/docker-toolchain-build/Dockerfile"
+        - README.md
+        - './Docker/rb31/Dockerfile'
+        - './Docker/rb33/Dockerfile'
+
+
         
 
 link_binary:
@@ -71,7 +74,7 @@ link_binary:
     - docker:dind
   script:
     - docker run --rm --privileged multiarch/qemu-user-static --reset -p yes
-    - docker run --name docker-test --volume `pwd`:/test --detach -t $CI_REGISTRY_IMAGE:latest
+    - docker run --name docker-test --volume `pwd`:/test --detach -t $CI_REGISTRY_IMAGE_RB33:latest
     - docker exec -w /test docker-test scons --project=$PROJECT_NAME
     - docker container stop docker-test
     - docker container rm docker-test
@@ -81,5 +84,6 @@ link_binary:
       - "_build_$PROJECT_NAME/$PROJECT_NAME.bin"
   except:
       changes:
-        - "README.md"
-        - "./docker/docker-build/docker-toolchain-build/Dockerfile"
+        - README.md
+        - './Docker/rb31/Dockerfile'
+        - './Docker/rb33/Dockerfile'
