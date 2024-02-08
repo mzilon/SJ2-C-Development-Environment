@@ -49,7 +49,7 @@ unit_test_rb31:
     - docker:dind
   script:
     - docker run --rm --privileged multiarch/qemu-user-static --reset -p yes
-    - docker run --name docker-test --volume `pwd`:/test --detach -t $CI_REGISTRY_IMAGE_RB31:latest
+    - docker run --name docker-test --volume `pwd`:/test --detach -t $CI_REGISTRY_IMAGE:rb31
     - docker exec -w /test docker-test scons --only-unit-test --project=$PROJECT_NAME
     - ls
     - docker container stop docker-test
@@ -74,7 +74,7 @@ unit_test_rb33:
     - docker:dind
   script:
     - docker run --rm --privileged multiarch/qemu-user-static --reset -p yes
-    - docker run --name docker-test --volume `pwd`:/test --detach -t $CI_REGISTRY_IMAGE_RB33
+    - docker run --name docker-test --volume `pwd`:/test --detach -t $CI_REGISTRY_IMAGE:rb33
     - docker exec -w /test docker-test scons --only-unit-test --project=$PROJECT_NAME
     - ls
     - docker container stop docker-test
@@ -100,7 +100,7 @@ link_binary:
     - docker:dind
   script:
     - docker run --rm --privileged multiarch/qemu-user-static --reset -p yes
-    - docker run --name docker-test --volume `pwd`:/test --detach -t $CI_REGISTRY_IMAGE_RB33
+    - docker run --name docker-test --volume `pwd`:/test --detach -t $CI_REGISTRY_IMAGE:rb33
     - docker exec -w /test docker-test scons --project=$PROJECT_NAME
     - docker container stop docker-test
     - docker container rm docker-test
