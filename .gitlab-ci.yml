@@ -1,12 +1,12 @@
 stages:
-  - build_rb31
-  - build_rb33
+  - build
+  - build
   - validate_rb31
   - validate_rb33
   - deploy
 
 docker_build_rb31:
-  stage: build_rb31
+  stage: build
   image: registry.gitlab.com/ci-cd-examples/docker-buildx
   needs: [] 
   variables:
@@ -24,7 +24,7 @@ docker_build_rb31:
         - .gitlab-ci.yml
 
 docker_build_rb33:
-  stage: build_rb33
+  stage: build
   image: registry.gitlab.com/ci-cd-examples/docker-buildx
   needs: [] 
   variables:
