@@ -95,7 +95,7 @@ unit_test_rb33:
 link_binary:
   stage: deploy
   image: docker:24
-  needs: ["unit_test"]
+  needs: ["unit_test_rb33"]
   services:
     - docker:dind
   script:
