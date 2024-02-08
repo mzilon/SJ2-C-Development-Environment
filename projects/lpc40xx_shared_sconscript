@@ -3,6 +3,7 @@ import sys
 import env
 from environment_builder import EnvironmentBuilder
 import fsops
+import subprocess
 
 """
 CLI
@@ -82,6 +83,7 @@ Unit test
 if not no_unit_test:
     env_x86 = env.register_environment("env_x86")
     env_x86.Append(CPPPATH=env_arm["CPPPATH"])
+
     unit_test_results = env_x86.Test(
         source=sources.unit_test_filenodes,
         target=UNIT_TEST_BUILD_DIR,
