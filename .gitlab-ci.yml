@@ -1,6 +1,6 @@
 stages:
-  - build_rb31
-  - build_rb33
+  - docker_build_rb31
+  - docker_build_rb33
   - validate_rb31
   - validate_rb33
   - deploy
