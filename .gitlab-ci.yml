@@ -1,12 +1,14 @@
 stages:
   - build_rb31
   - build_rb33
-  - validate
+  - validate_rb31
+  - validate_rb33
   - deploy
 
 docker_build_rb31:
   stage: build_rb31
   image: registry.gitlab.com/ci-cd-examples/docker-buildx
+  needs: [] 
   variables:
     IMAGE_TAG: $CI_REGISTRY_IMAGE_RB31:latest
   services:
@@ -24,6 +26,7 @@ docker_build_rb31:
 docker_build_rb33:
   stage: build_rb33
   image: registry.gitlab.com/ci-cd-examples/docker-buildx
+  needs: [] 
   variables:
     IMAGE_TAG: $CI_REGISTRY_IMAGE_RB33:latest
   services:
@@ -38,14 +41,40 @@ docker_build_rb33:
         - './Docker/rb33/Dockerfile'
         - .gitlab-ci.yml
 
-unit_test:
-  stage: validate
+unit_test_rb31:
+  stage: validate_rb31
   image: docker:24
+  needs: ["docker_build_rb31"] 
   services:
     - docker:dind
   script:
     - docker run --rm --privileged multiarch/qemu-user-static --reset -p yes
-    - docker run --name docker-test --volume `pwd`:/test --detach -t $CI_REGISTRY_IMAGE_RB33:latest
+    - docker run --name docker-test --volume `pwd`:/test --detach -t $CI_REGISTRY_IMAGE_RB31:latest
+    - docker exec -w /test docker-test scons --only-unit-test --project=$PROJECT_NAME
+    - ls
+    - docker container stop docker-test
+    - docker container rm docker-test
+  artifacts:
+    when: always
+    paths:
+      - unit_test_result.xml
+    reports:
+      junit: 
+        - unit_test_result.xml
+  except:
+      changes:
+        - README.md
+        - './Docker/rb33/Dockerfile'
+
+unit_test_rb33:
+  stage: validate_rb33
+  image: docker:24
+  needs: ["docker_build_rb33"] 
+  services:
+    - docker:dind
+  script:
+    - docker run --rm --privileged multiarch/qemu-user-static --reset -p yes
+    - docker run --name docker-test --volume `pwd`:/test --detach -t $CI_REGISTRY_IMAGE_RB33
     - docker exec -w /test docker-test scons --only-unit-test --project=$PROJECT_NAME
     - ls
     - docker container stop docker-test
@@ -61,10 +90,7 @@ unit_test:
       changes:
         - README.md
         - './Docker/rb31/Dockerfile'
-        - './Docker/rb33/Dockerfile'
 
-
-        
 
 link_binary:
   stage: deploy
@@ -74,7 +100,7 @@ link_binary:
     - docker:dind
   script:
     - docker run --rm --privileged multiarch/qemu-user-static --reset -p yes
-    - docker run --name docker-test --volume `pwd`:/test --detach -t $CI_REGISTRY_IMAGE_RB33:latest
+    - docker run --name docker-test --volume `pwd`:/test --detach -t $CI_REGISTRY_IMAGE_RB33
     - docker exec -w /test docker-test scons --project=$PROJECT_NAME
     - docker container stop docker-test
     - docker container rm docker-test
@@ -85,5 +111,3 @@ link_binary:
   except:
       changes:
         - README.md
-        - './Docker/rb31/Dockerfile'
-        - './Docker/rb33/Dockerfile'
