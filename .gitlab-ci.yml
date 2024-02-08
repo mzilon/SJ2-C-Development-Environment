@@ -32,7 +32,7 @@ docker_build_rb33:
     - docker run --rm --privileged multiarch/qemu-user-static --reset -p yes
     - docker buildx create --use
     - echo $CI_REGISTRY_PASSWORD | docker login -u $CI_REGISTRY_USER --password-stdin
-    - docker buildx build -f ./Docker/rb33/Dockerfile' --push --platform linux/arm/v7,linux/arm64/v8,linux/amd64 -t kylekwong/docker-sj2:rb33 .
+    - docker buildx build -f ./Docker/rb33/Dockerfile --push --platform linux/arm/v7,linux/arm64/v8,linux/amd64 -t kylekwong/docker-sj2:rb33 .
   only:
       changes:
         - './Docker/rb33/Dockerfile'
