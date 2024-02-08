@@ -1,6 +1,6 @@
 stages:
-  - docker_build_rb31
-  - docker_build_rb33
+  - build_rb31
+  - build_rb33
   - validate_rb31
   - validate_rb33
   - deploy
@@ -44,7 +44,6 @@ docker_build_rb33:
 unit_test_rb31:
   stage: validate_rb31
   image: docker:24
-  needs: ["docker_build_rb31"] 
   services:
     - docker:dind
   script:
@@ -69,7 +68,6 @@ unit_test_rb31:
 unit_test_rb33:
   stage: validate_rb33
   image: docker:24
-  needs: ["docker_build_rb33"] 
   services:
     - docker:dind
   script:
