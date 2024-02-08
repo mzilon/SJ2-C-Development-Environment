@@ -1,13 +1,14 @@
 stages:
-  - build
+  - build_rb31
+  - build_rb33
   - validate
   - deploy
 
-docker_build:
-  stage: build
+docker_build_rb31:
+  stage: build_rb31
   image: registry.gitlab.com/ci-cd-examples/docker-buildx
   variables:
-    IMAGE_TAG: $CI_REGISTRY_IMAGE:latest
+    IMAGE_TAG: $CI_REGISTRY_IMAGE_RB31:latest
   services:
     - docker:dind
   script:
@@ -17,7 +18,24 @@ docker_build:
     - docker buildx build --push --platform linux/arm/v7,linux/arm64/v8,linux/amd64 -t kylekwong/docker-sj2:latest ./
   only:
       changes:
-        - Dockerfile
+        - './Docker/rb31/Dockerfile'
+        - .gitlab-ci.yml
+
+docker_build_rb33:
+  stage: build_rb33
+  image: registry.gitlab.com/ci-cd-examples/docker-buildx
+  variables:
+    IMAGE_TAG: $CI_REGISTRY_IMAGE_RB31:latest
+  services:
+    - docker:dind
+  script:
+    - docker run --rm --privileged multiarch/qemu-user-static --reset -p yes
+    - docker buildx create --use
+    - echo $CI_REGISTRY_PASSWORD | docker login -u $CI_REGISTRY_USER --password-stdin
+    - docker buildx build --push --platform linux/arm/v7,linux/arm64/v8,linux/amd64 -t kylekwong/docker-sj2:latest ./
+  only:
+      changes:
+        - './Docker/rb33/Dockerfile'
         - .gitlab-ci.yml
 
 unit_test:

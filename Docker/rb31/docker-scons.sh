@@ -7,7 +7,7 @@ if [ "$1" == "-h" ] || [ "$1" == "-help" ]; then
 fi
 
 # Get the absolute path of the current directory
-sj2_directory=$(realpath "$(dirname "$0")")/..
+sj2_directory=$(realpath "$(dirname "$0")")/../..
 
 if [ -z "$1" ]; then
     project_name="lpc40xx_freertos"
