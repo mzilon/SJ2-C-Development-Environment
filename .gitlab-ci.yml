@@ -1,8 +1,7 @@
 stages:
   - build
   - build
-  - validate_rb31
-  - validate_rb33
+  - validate
   - deploy
 
 docker_build_rb31:
@@ -42,7 +41,7 @@ docker_build_rb33:
         - .gitlab-ci.yml
 
 unit_test_rb31:
-  stage: validate_rb31
+  stage: validate
   image: docker:24
   services:
     - docker:dind
@@ -66,7 +65,7 @@ unit_test_rb31:
         - './Docker/rb33/Dockerfile'
 
 unit_test_rb33:
-  stage: validate_rb33
+  stage: validate
   image: docker:24
   services:
     - docker:dind
