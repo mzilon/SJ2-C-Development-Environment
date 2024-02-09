@@ -3,7 +3,6 @@ from collections import OrderedDict
 from color import ColorString
 from prettytable import PrettyTable
 
-import re
 
 class UnitTestSummary(object):
     COLUMNS = ["Name", "Result"]
@@ -37,22 +36,6 @@ class UnitTestSummary(object):
         """
         result = self.RESULT_PASSED if success else self.RESULT_FAILED
         self._unit_test_result_map[unit_test_name] = self._get_result_string_colored(result)
-
-    def prettytable_to_junit(self):
-        color_pattern = re.compile(r'\x1b[^m]*m')
-
-        rows = self.__str__().strip().split('\n')[5:]
-        testcases = []
-        for row in rows:
-            cells = re.split(r'\s*\|\s*', row.strip())
-            if len(cells) >= 2:
-                name = re.sub(color_pattern, '', cells[1]).strip()
-                result = re.sub(color_pattern, '', cells[2]).strip()
-                testcases.append(self._create_testcase(name, result))
-
-        test_suite = '\n'.join(testcases)
-        junit_xml = f'''<testsuite name="Unit Test Operation Summary" tests="{len(testcases)}">{test_suite}</testsuite>'''
-        return junit_xml
 
     """
     Private methods

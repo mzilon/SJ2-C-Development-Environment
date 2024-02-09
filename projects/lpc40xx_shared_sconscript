@@ -3,7 +3,6 @@ import sys
 import env
 from environment_builder import EnvironmentBuilder
 import fsops
-import subprocess
 
 """
 CLI
@@ -14,7 +13,6 @@ no_unit_test = GetOption("no_unit_test")
 test_output = GetOption("test_output")
 timeout = GetOption("timeout")
 verbose = GetOption("verbose")
-only_unit_test = GetOption("only_unit_test")
 
 """
 Imports
@@ -44,8 +42,7 @@ environment_builder = EnvironmentBuilder(environment=env_arm)
 artifacts = environment_builder.build(
     base_filename=PROJECT_DIR.name,
     output_dirnode=VARIANT_DIR,
-    sources=sources,
-    unit_test_only=only_unit_test
+    sources=sources
 )
 
 """
@@ -82,7 +79,6 @@ Unit test
 if not no_unit_test:
     env_x86 = env.register_environment("env_x86")
     env_x86.Append(CPPPATH=env_arm["CPPPATH"])
-
     unit_test_results = env_x86.Test(
         source=sources.unit_test_filenodes,
         target=UNIT_TEST_BUILD_DIR,
@@ -91,5 +87,4 @@ if not no_unit_test:
         timeout=timeout,
         verbose=verbose,
     )
-    if not only_unit_test: 
-        Requires(artifacts.object_filenodes, unit_test_results)
+    Requires(artifacts.object_filenodes, unit_test_results)
