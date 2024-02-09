@@ -46,17 +46,6 @@ class UnitTestSummary(object):
             self.RESULT_FAILED: ColorString(result).red,
         }
         return result_color_map[result]
-    
-    def _create_testcase(self, name, result):
-        testcase = f'  <testcase name="{name}">'
-        if result != 'PASSED':
-            failure_text = re.sub(r'\x1b[^m]*m', '', result)
-            failure = f'    <failure>{failure_text}</failure>'
-            testcase += failure
-        testcase += '</testcase>'
-        return testcase
-
-
 
     """
     Accessors
