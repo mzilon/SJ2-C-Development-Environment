@@ -15,14 +15,11 @@ from .include_parser import IncludeParser
 import osops
 from sources import Sources
 
-
 """ Common variables """
 OBJ_DIRNAME = "obj"
 EXE_DIRNAME = "exe"
 
 path_variables = None
-host_ruby_version = None
-host_ruby_version_is_newer = None
 
 """
 SCons tools functions
@@ -44,8 +41,7 @@ Functions for determining Ruby version
 
 def get_ruby_version(print_ruby_version=False):
     """
-    This function returns the Ruby version of the host machine,
-    in the format of x.x.x
+    This function returns the Ruby version of the host machine, in the format of x.x.x
     """
     result = subprocess.run(['ruby', '--version'], capture_output=True, text=True)
     ruby_version = result.stdout.strip()

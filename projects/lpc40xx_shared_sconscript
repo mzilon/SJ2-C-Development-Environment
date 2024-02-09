@@ -79,7 +79,6 @@ for node in Glob("{}/*.dbc".format(DBC_DIRS.abspath)):
 """
 Unit test
 """
-
 if not no_unit_test:
     env_x86 = env.register_environment("env_x86")
     env_x86.Append(CPPPATH=env_arm["CPPPATH"])
