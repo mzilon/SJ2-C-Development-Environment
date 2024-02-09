@@ -15,11 +15,8 @@ from .include_parser import IncludeParser
 import osops
 from sources import Sources
 
-""" Common variables """
-OBJ_DIRNAME = "obj"
-EXE_DIRNAME = "exe"
-
 path_variables = None
+
 
 """
 SCons tools functions
@@ -114,7 +111,7 @@ def unittest_method(env, source, target, sources=None, prepend_include_dirnodes=
 
     unittest_obj_filenodes = []
     for source_filenode in path_variables.SOURCE_FILES:
-        unittest_obj_filenodes += env_ut.Object(target=fsops.ch_target_filenode(source_filenode, target.Dir(OBJ_DIRNAME), "o"), source=source_filenode)
+        unittest_obj_filenodes += env_ut.Object(target=fsops.ch_target_filenode(source_filenode, target.Dir(path_variables.OBJ_DIRNAME), "o"), source=source_filenode)
 
     for filenode_ut in source:
         output_dirnode = target.Dir(fsops.basename(filenode_ut))
