@@ -40,8 +40,6 @@ def is_linux():
 def is_macos():
     return "darwin" == sys.platform
 
-def is_docker():
-    return os.path.exists('/.dockerenv')
 
 def get_python_exe():
     """

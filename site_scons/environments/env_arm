@@ -108,8 +108,6 @@ def objcopy_generator(source, target, env, for_signature):
 def toolchain_description_generator(source, target, env, for_signature):
     if osops.is_windows():
         print("--- Using ARM compiler on WINDOWS ---")
-    elif osops.is_docker():
-        print("--- Using ARM compiler on DOCKER CONTAINER ---")
     elif osops.is_linux():
         print("--- Using ARM compiler on LINUX ---")
     elif osops.is_macos():
@@ -128,8 +126,6 @@ env_arm["BUILDERS"]["PrintToolchainDescription"] = Builder(generator=toolchain_d
 
 if osops.is_windows():
     osops.prepend_env_var(env_arm, Dir("#/toolchains/windows/gcc-arm-none-eabi-8-2019-q3-update/bin"))
-elif osops.is_docker():
-    pass
 elif osops.is_linux():
     osops.prepend_env_var(env_arm, Dir("#/toolchains/linux/gcc-arm-none-eabi-8-2019-q3-update/bin"))
 elif osops.is_macos():
