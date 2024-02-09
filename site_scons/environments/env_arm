@@ -109,7 +109,7 @@ def toolchain_description_generator(source, target, env, for_signature):
     if osops.is_windows():
         print("--- Using ARM compiler on WINDOWS ---")
     elif osops.is_docker():
-        print("--- Using ARM compiler on DOCKER CONTAINER with ALPINE LINUX ---")
+        print("--- Using ARM compiler on DOCKER CONTAINER ---")
     elif osops.is_linux():
         print("--- Using ARM compiler on LINUX ---")
     elif osops.is_macos():
