@@ -3,7 +3,7 @@ from SCons.Script import *
 
 SELF_DIR = Dir(os.path.dirname(__file__))
 UNITY_DIR = SELF_DIR.Dir("throw_the_switch/unity/v2.5.0")
-CMOCK_DIR = SELF_DIR.Dir("throw_the_switch/cmock/v2.5.0.rb32")
+CMOCK_DIR = SELF_DIR.Dir("throw_the_switch/cmock/v2.5.3")
 CEXCEPTION_DIR = SELF_DIR.Dir("throw_the_switch/cexception/v1.3.1")
 
 SOURCE_FILES = [
