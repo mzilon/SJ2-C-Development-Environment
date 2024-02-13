@@ -6,7 +6,7 @@
 
 `serial` package is a copy of:
 - Repo: https://github.com/pyserial/pyserial.git
-- Tag: v3.4
+- Commit: 7aeea35429d15f3eefed10bbb659674638903e3a
 """
 
 import os
