@@ -21,9 +21,9 @@ from ctypes.wintypes import LONG
 from ctypes.wintypes import ULONG
 from ctypes.wintypes import HKEY
 from ctypes.wintypes import BYTE
-import serial
-from serial.win32 import ULONG_PTR
-from serial.tools import list_ports_common
+import nxpprog.serial as serial
+from nxpprog.serial.win32 import ULONG_PTR
+from nxpprog.serial.tools import list_ports_common
 
 
 def ValidHandle(value, func, arguments):

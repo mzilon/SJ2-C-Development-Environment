@@ -1,14 +1,12 @@
 """
 `nxpprog` is a deviation of:
 - Repo: https://github.com/kammce/nxpprog.git
-- Commit: c77898412144f990c2feb5db7872f134b257ccbf
-- Changes: modified to support both Python 2.7.x and 3.x.x
+- Commit: 2856cef8c3ae72abc477309b68d2df23ac1984c3
+- Changes: sys.exit(1) -> raise Exception(1)
+           sys.exit(0) -> return 0  
 
 `serial` package is a copy of:
 - Repo: https://github.com/pyserial/pyserial.git
 - Commit: 7aeea35429d15f3eefed10bbb659674638903e3a
+- Changes: modified the needed submodules to use path relative to flash.py
 """
-
-import os
-
-NXPPROG_PY = os.path.join(os.path.dirname(__file__), "nxpprog.py")

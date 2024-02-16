@@ -14,10 +14,10 @@ from __future__ import absolute_import
 # pylint: disable=invalid-name,too-few-public-methods
 import ctypes
 import time
-from serial import win32
+from nxpprog.serial import win32
 
-import serial
-from serial.serialutil import SerialBase, SerialException, to_bytes, PortNotOpenError, SerialTimeoutException
+import nxpprog.serial as serial
+from nxpprog.serial.serialutil import SerialBase, SerialException, to_bytes, PortNotOpenError, SerialTimeoutException
 
 
 class Serial(SerialBase):

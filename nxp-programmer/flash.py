@@ -1,14 +1,19 @@
 from __future__ import print_function
 from argparse import ArgumentParser
 import os
-import subprocess
 import sys
 
-from nxpprog import NXPPROG_PY
+from nxpprog import nxpprog
 
 SELF_DIRPATH = os.path.dirname(__file__)
 REPO_ROOT_DIRPATH = os.path.join(SELF_DIRPATH, "..")
 DEFAULT_BIN_FILEPATH = os.path.join(REPO_ROOT_DIRPATH, "_build_lpc40xx_freertos", "lpc40xx_freertos.bin")
+
+MINIMUM_PYTHON_VERSION = "3.9"
+MINIMUM_PYTHON_VERSION_MAJOR, MINIMUM_PYTHON_VERSION_MINOR = MINIMUM_PYTHON_VERSION.split(".") 
+MINIMUM_PYTHON_VERSION_MAJOR = int (MINIMUM_PYTHON_VERSION_MAJOR)
+MINIMUM_PYTHON_VERSION_MINOR = int (MINIMUM_PYTHON_VERSION_MINOR)
+
 
 FAILURE = r"""
 _____ _    ___ _    _   _ ____  _____
@@ -68,11 +73,28 @@ def get_args():
     return args
 
 
+def check_minimum_python_version(verbose = False):
+    system_python_version = sys.version_info 
+
+    if(verbose):
+        print(f"The installed Python version is {system_python_version.major}.{system_python_version.minor}:")
+
+    if system_python_version< (MINIMUM_PYTHON_VERSION_MAJOR, MINIMUM_PYTHON_VERSION_MINOR):
+        print(f"Python version {MINIMUM_PYTHON_VERSION} or later is required, but found {sys.version}")
+        return False
+    
+    return True
+
+
 def main():
     args = get_args()
     input_filepath = os.path.abspath(args.input)
     device_id = args.port
     verbose = args.verbose
+
+    pass_minimun_python_version = check_minimum_python_version(verbose)
+    if not pass_minimun_python_version:
+        return False
 
     if device_id:
         print("Flashing file [{}] using device ID [{}]".format(input_filepath, device_id))
@@ -80,17 +102,22 @@ def main():
         print("Flashing file [{}] using automatic port selection".format(input_filepath))
     sys.stdout.flush()
 
-    cmd = [
-        "python",
-        NXPPROG_PY,
+    nxpprog_args = [
         "--binary={}".format(input_filepath),
-        "--device={}".format(device_id),
+        "--device={}".format(device_id)
     ]
+
     if verbose:
-        print("Using command:\n{}".format(" ".join(cmd)))
+        print("Using arguments:\n{}".format(" ".join(nxpprog_args)))
         sys.stdout.flush()
 
-    error = subprocess.call(cmd)
+    error = 0
+
+    try:
+        nxpprog.run_nxpprog(nxpprog_args) 
+    except :
+        error = 1
+
     return error
 
 
